@@ -33,6 +33,9 @@ recommend starting a new session in the target repo; go on here only if the owne
 
 1. **Scope read-only.** The repo's `AGENTS.md`/`CLAUDE.md`, `ARCH.md`, `.claude/big-next-job.md`
    (project notes: sources of truth, gate, review tooling), the specs the job touches, open PRs.
+   Other jobs in this repo: `systemctl --user list-units 'blast-off-*'` and
+   `<repo>/.worktrees/*/.big-next-job/brief.md`. For one that runs, each brief names the other job and
+   the split of any file both touch (README "Two jobs in one repo").
 2. **Build the Target set.** For each deliverable name: its wiring or composition-root file, its test
    dir, the build file, and every file a gate or CI check reads (contract docs, generated indexes,
    `ARCH.md`). Anything a phase might need beyond that goes on a "may widen to" list.

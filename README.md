@@ -211,6 +211,20 @@ itself, so a malicious child is out of scope (owner ruling 3 of phase 3). A chec
 following `templates/checkpoint.md` and `templates/brief.md` is never refused for its format and never
 slips the gate.
 
+## Two jobs in one repo
+
+Two jobs can run in one repo at once, each in its own worktree. The unit, tmux server and lock take
+their names from the worktree, so neither job touches the other's, and both share the limits of
+`blast-off.slice`. `blast-off preflight` lists the other jobs running in the repo on its `sibling jobs
+in this repo` line; their briefs are at `<repo>/.worktrees/*/.big-next-job/brief.md`. The repo itself
+is shared, so the briefs split it:
+
+- Each brief names the other job (worktree, branch, what it changes) in §1, so its children know it is there.
+- A file both Target sets hold is split by hunk: each brief says which part is its own.
+- A gate that cannot run twice at once (one port, one database, one build dir) runs under one lock file
+  both jobs use: `flock -o "$(git rev-parse --git-common-dir)/gate.lock" <gate command>`. With `-o` the
+  gate's own processes do not hold the lock, so one left running cannot block the other job's gate.
+
 ## Options guide
 
 `<name>` is the workdir's basename. The workdir is the job dir's parent, except for the commands

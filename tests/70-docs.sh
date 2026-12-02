@@ -112,3 +112,10 @@ for s in 'When the owner says not to ask' 'go in brief §2 marked as your recomm
 done
 grep -qE '^3\. \*\*Confirm the Target set\*\* .*' "$skill" && [[ $K == *'or, when the owner said not to ask, once it is in brief §2 marked as your recommendation'* ]] ||
   fail "SKILL.md step 3 has no end for a no-questions instruction"
+# #60: two jobs in one repo: a README section, preflight's line, the skill's step 1
+two="$(sed -n '/^## Two jobs in one repo$/,/^## /p' "$readme" | tr '\n' ' ' | tr -s ' ')"
+[[ -n $two ]] || fail "README has no '## Two jobs in one repo' section"
+for s in 'sibling jobs in this repo' 'names the other job' 'split by hunk' 'flock -o'; do
+  [[ $two == *"$s"* ]] || fail "README's Two jobs in one repo does not say '$s'"
+done
+[[ $K == *'Other jobs in this repo'*'Two jobs in one repo'* ]] || fail "SKILL.md step 1 does not point at other jobs in the repo"
