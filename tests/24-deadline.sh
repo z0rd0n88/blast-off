@@ -33,7 +33,7 @@ read -r left rounds <<< "$hb"
 [ -n "$hb" ] && [ "$left" -ge 0 ] && [ "$left" -lt 6 ] && [ "$rounds" -ge 1 ] || fail "hand-back line '$hb': want 0 <= left < 6, rounds >= 1: $(cat "$JOB/fake-marker")"
 [ "$(grep -c '^- fake child 1 round [0-9]* committed$' "$JOB/checkpoint.md")" -eq "$rounds" ] || fail "Progress has not $rounds round lines: $(cat "$JOB/checkpoint.md")"
 for ((i = 1; i <= rounds; i++)); do
-  git -C "$w" log --format=%s | grep -qx "round $i" || fail "round $i in checkpoint.md but not in git: $(git -C "$w" log --oneline)"
+  grep -qx "round $i" <<< "$(git -C "$w" log --format=%s)" || fail "round $i in checkpoint.md but not in git: $(git -C "$w" log --oneline)"
   git -C "$w" ls-files --error-unmatch "round-$i.txt" > /dev/null 2>&1 || fail "round-$i.txt not committed"
 done
 [ -z "$(git -C "$w" status --porcelain -- 'round-*')" ] || fail "uncommitted round work: $(git -C "$w" status --porcelain)"
