@@ -18,7 +18,11 @@ resume; `templates/` holds the brief and checkpoint you fill.
 - **Prompt-only** ("write/draft the brief"): steps 1 to 5 below, delivering `brief.md` and
   `checkpoint.md` as text or at a path the owner names. No worktree, no preflight, no launch. Decisions
   the owner has not answered go in brief §2 marked as your recommendations.
-- **Run** ("run it", "blast off", "start the job"): steps 1 to 8.
+- **Run** ("run it", "blast off", "start the job"): steps 1 to 8. When the owner says not to ask ("don't
+  ask me", "run unattended"), ask nothing: decide the Target set (step 3) and step 4's points
+  yourself (`CLAUDE_FLAGS` stays the owner's string); they go in brief §2 marked as your recommendations,
+  and the hand-over (step 7) lists each. Steps 3 and 4 are then done. It starts nothing: the owner still
+  runs `start` (The start line and permissions).
 
 ## Steps
 
@@ -33,7 +37,8 @@ recommend starting a new session in the target repo; go on here only if the owne
    dir, the build file, and every file a gate or CI check reads (contract docs, generated indexes,
    `ARCH.md`). Anything a phase might need beyond that goes on a "may widen to" list.
 3. **Confirm the Target set** with the owner as its own question, apart from and before any launch
-   question: the exact paths, then the may-widen list. Done when the owner answers that question.
+   question: the exact paths, then the may-widen list. Done when the owner answers that question, or,
+   when the owner said not to ask, once it is in brief §2 marked as your recommendation (Pick the mode).
 4. **Settle the rest**, one question at a time, each with your recommendation: phases and their
    "done when", the gate command (its last output line `GATE: PASS` or `GATE: FAIL`), delivery (one
    stacked draft PR per phase, never merged; a phase that opens no PR says `no PR` in brief §5 and closes its row with `no PR`; when a

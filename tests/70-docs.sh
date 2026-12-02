@@ -104,3 +104,11 @@ for s in 'only when the owner asks' 'has added an allow rule' 'With no matching 
   [[ $K == *"$s"* ]] || fail "SKILL.md does not say '$s'"
 done
 [[ $R != *'with no rule the classifier decides'* ]] || fail "README still lets a session try start with no allow rule"
+# #58: run mode under "don't ask me" decides as prompt-only mode does, and still starts nothing
+run="$(sed -n '/^- \*\*Run\*\*/,/^$/p' "$skill" | tr '\n' ' ' | tr -s ' ')"
+for s in 'When the owner says not to ask' 'go in brief §2 marked as your recommendations' 'the hand-over (step 7) lists each' \
+  'Steps 3 and 4 are then done' 'the owner still runs `start`'; do
+  [[ $run == *"$s"* ]] || fail "SKILL.md's Run mode bullet does not say '$s'"
+done
+grep -qE '^3\. \*\*Confirm the Target set\*\* .*' "$skill" && [[ $K == *'or, when the owner said not to ask, once it is in brief §2 marked as your recommendation'* ]] ||
+  fail "SKILL.md step 3 has no end for a no-questions instruction"
