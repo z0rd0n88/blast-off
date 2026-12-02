@@ -155,10 +155,11 @@ Every session in this job follows this, in order:
    each review round, after the gate. Hand back early only on a measurable signal (step 6's usage
    stop, a tool's context warning, the time left): finish the step, checkpoint, set `Next action`
    to the exact next step, record the reason in `Progress`, end your turn. The time left: the
-   runner stops you at `JOB_CHILD_DEADLINE` (UTC). Before starting each step, run
-   `echo $(( $(date -d "$JOB_CHILD_DEADLINE" +%s) - $(date +%s) ))`; when it prints less than
-   `JOB_CHILD_MARGIN` (`echo "$JOB_CHILD_MARGIN"`, seconds), do not start the step: checkpoint and
-   hand back as above.
+   runner stops you at `JOB_CHILD_DEADLINE` (UTC). Before starting each step (a line of your
+   phase's Will happen list, a slice, a review round, the gate, ci-wait), run
+   `[ -z "$JOB_CHILD_DEADLINE" ] || echo "$(( $(date -d "$JOB_CHILD_DEADLINE" +%s) - $(date +%s) )) s left, margin $JOB_CHILD_MARGIN s"`.
+   It prints nothing when the runner did not start you: then you have no deadline. When the
+   seconds left are less than the margin, do not start the step: checkpoint and hand back as above.
 6. **Usage limits.** Obey `usage-checkpoint` (the hook in `~/.claude/hooks`); its message names a
    window and its percent. Below the runner's pause percent (`echo "${JOB_USAGE_PAUSE:-95}"`), save a
    checkpoint and continue: ending the turn there only launches another child. At or above it, write
