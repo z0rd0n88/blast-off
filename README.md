@@ -147,8 +147,9 @@ Every time the runner exits, for any reason (done, blocked, a pause, a stop, a c
 `notify: <name> runner exited 7 at <utc>. Last checkpoint: status: ...; phase: ...; step: ... · mailed`
 and, when `BLAST_OFF_NOTIFY_EMAIL` is set, sends the same text by email with the subject
 `blast-off <name> exited <code>`. A runner killed by a signal reads as 128 plus the signal's number,
-for example `137 (SIGKILL)`. With no address, no `msmtp`, or a failed send, the line says why and
-nothing else happens: the job never fails over email. `blast-off notify <job-dir>` also works by hand.
+for example `137 (SIGKILL)`. With no address, an address that is not one plain address, no `msmtp`,
+or a failed send, no email goes out and the line says why; the job never fails over email, and the
+exit hook below still runs. `blast-off notify <job-dir>` also works by hand.
 Other tools (a log watcher, for example) can run on every exit too: point `BLAST_OFF_EXIT_HOOK` at
 an executable and `notify` starts it as `<hook> <job-dir> <exit-code>` in its own unit after the email
 step (see the [Options guide](#options-guide)). With `BLAST_OFF_NOTIFY_AGENT=1` a second email follows,
