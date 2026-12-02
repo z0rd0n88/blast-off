@@ -2,8 +2,9 @@
 # notify.sh: the exit notice (issue 56). The runner unit's ExecStopPost= runs `blast-off notify <job-dir>` after every
 # runner exit, success or not (owner D4). It writes one run.log line and, with BLAST_OFF_NOTIFY_EMAIL set, mails the
 # same text through msmtp (the owner's ~/.msmtprc; README "Exit email"). No address, no msmtp, or a failed send: the
-# line says why and nothing else happens. notify never fails: ExecStopPost= runs inside TimeoutStopSec=60, so the
-# send is bounded at 25 s and each unit start at 10 s. It works by hand too, with no systemd environment.
+# line says why, the exit hook still runs, and the agent email does not. notify never fails: ExecStopPost= runs
+# inside TimeoutStopSec=60, so the send is bounded at 25 s and each unit start at 10 s. It works by hand too, with no
+# systemd environment.
 
 # notify_code: NOTIFY_CODE, the runner's exit as text, and NOTIFY_NUM, its number (empty when unknown). systemd
 # passes EXIT_CODE (exited, killed or dumped) and EXIT_STATUS (the status, or the signal's name) to ExecStopPost=
