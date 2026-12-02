@@ -72,6 +72,9 @@ recommend starting a new session in the target repo; go on here only if the owne
    default 0.7, keeps them); `JOB_JEV=0`, exported before `start`, keeps `CLAUDE_FLAGS` for every phase.
    Step 6's `level` line is preflight's own Jev call from your environment, a forecast: the runner asks
    again with the environment `start` passes from the owner's shell, so the two can differ.
+   Tell the owner too: with `BLAST_OFF_NOTIFY_EMAIL=<their address>` exported before `start`, and msmtp
+   set up (README "Exit email"), every runner exit sends them an email; without it the only notice is
+   one `run.log` line. The address stays in their shell, never in a job file.
 
    ```bash
    blast-off wait <job-dir>     # to watch: a background command; returns on a change, prints one line

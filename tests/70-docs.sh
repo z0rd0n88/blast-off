@@ -15,7 +15,8 @@ desc="$(sed -n 's/^description: //p' <<<"$front")"
 # Line-anchored: the mode bullets, step 3, and the hand-over blocks (3-space indent) under step 7.
 for s in '^- \*\*Prompt-only\*\*' '^- \*\*Run\*\*' '^3\. \*\*Confirm the Target set\*\* .*own question' \
   '^   export GH_TOKEN CLAUDE_FLAGS=' '^   blast-off start <job-dir>( |$)' '^   blast-off wait <job-dir>( |$)' '^   blast-off status <job-dir>( |$)' \
-  '^   tmux -L blast-off-<name> attach -t job-<name>( |$)' '^   blast-off stop <job-dir>( |$)'; do
+  '^   tmux -L blast-off-<name> attach -t job-<name>( |$)' '^   blast-off stop <job-dir>( |$)' \
+  '^   Tell the owner too: .*BLAST_OFF_NOTIFY_EMAIL'; do
   grep -qE "$s" "$skill" || fail "SKILL.md has no line matching '$s'"
 done
 for s in "blast-off preflight <job-dir>" "\`CLAUDE_FLAGS\` is the owner's string, verbatim" "Type it bare, \`blast-off start <job-dir>\`" \
