@@ -38,6 +38,8 @@ pg="$(sed -n '/^- earlier step$/{n;p;q}' "$cp")"
 [ "$(grep -c 'runner, after child' "$cp")" -eq 1 ] || fail "one Progress note wanted: $(cat "$cp")"
 # the runner's note is not the child's progress: child 1 added its own step line, so no stall either way
 grep -q 'stall' "$log" && fail "a stall counted: $(cat "$log")"
+# JOB_CHILD_TIMEOUT 4 with the default margin 1200: run.log warns once, the run goes on
+[ "$(grep -c 'warning: JOB_CHILD_MARGIN 1200 is not below JOB_CHILD_TIMEOUT 4: ' "$log")" -eq 1 ] || fail "no margin warning: $(cat "$log")"
 
 # a child that dies on its own with a dirty tree -> named, next child; no Progress list, Next action only
 new_job died dirty-die 'done'

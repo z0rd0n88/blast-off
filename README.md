@@ -201,7 +201,7 @@ through the job's tmux server).
 | `JOB_JEV` | on | `0`, or anything else for on | `0`: no Jev | `run`, `start`, `resume`, `preflight` |
 | `JOB_JEV_MIN_CONF` | `0.7` | 0 to 1, at most 3 decimals | A Jev pick below this confidence keeps `CLAUDE_FLAGS` | `run`, `preflight` |
 | `JOB_CHILD_TIMEOUT` | `7200` | count | Seconds a child may run before it is stopped and the next child starts; the child gets its kill time as `JOB_CHILD_DEADLINE` (UTC), and the runner names any uncommitted paths it left in `checkpoint.md` | `run`, `start`, `preflight` |
-| `JOB_CHILD_MARGIN` | `1200` | count | Seconds before `JOB_CHILD_DEADLINE` at which a child checkpoints and hands back instead of starting a step (brief §9 step 5); the runner only passes it on | `run`, `start`, `preflight` |
+| `JOB_CHILD_MARGIN` | `1200` | count | Seconds before `JOB_CHILD_DEADLINE` at which a child checkpoints and hands back instead of starting a step (brief §9 step 5); the runner only passes it on, and `run` and `preflight` warn when it is not below `JOB_CHILD_TIMEOUT` (each child would hand back at once) | `run`, `start`, `preflight` |
 | `JOB_CAP_FACTOR` | `3` | count | Soft cap = Phase plan rows times this | `run`, `preflight` |
 | `JOB_MAX_CHILDREN` | unset | count | With Phase plan rows: the soft cap instead; with none: the hard cap (default 12) | `run`, `preflight` |
 | `JOB_USAGE_PAUSE` | `95` | count | Pause when a usage window is at or above this percent at a child's end | `run` |

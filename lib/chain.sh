@@ -103,6 +103,14 @@ chain_dirty() {
 # shellcheck disable=SC2034  # CHILD_MARGIN_DEFAULT: read by child_launch and preflight
 CHILD_TIMEOUT_DEFAULT=7200 CHILD_MARGIN_DEFAULT=1200
 
+# chain_margin: a warning, printed when JOB_CHILD_MARGIN is not below JOB_CHILD_TIMEOUT (after chain_nums):
+# each child would then hand back before its first step. A warning, not a refusal: the margin is only the
+# brief's advice to the child, and a short test timeout with the default margin is fine for a child that ignores it.
+chain_margin() {
+  local t="${JOB_CHILD_TIMEOUT:-$CHILD_TIMEOUT_DEFAULT}" m="${JOB_CHILD_MARGIN:-$CHILD_MARGIN_DEFAULT}"
+  [ "$m" -lt "$t" ] || echo "JOB_CHILD_MARGIN $m is not below JOB_CHILD_TIMEOUT $t: a child that follows the brief hands back before its first step; set JOB_CHILD_MARGIN lower"
+}
+
 # What the runner needs on PATH (preflight checks the same list, and gh).
 DEPS="claude tmux python3 jq systemd-run systemctl git realpath"
 
@@ -172,6 +180,7 @@ chain_run() {
   local n stalls=0 s u before after rows w limited endby err back=
   # under start or the resume timer only the journal reads stderr, so a refusal goes to run.log too (P4R1-2)
   chain_nums || { log "$NUMS_ERR" >&2; exit 1; }
+  s="$(chain_margin)"; [ -z "$s" ] || log "warning: $s"
   chain_count || { log "$COUNT_ERR" >&2; exit 1; }
 
   # The child's whole instruction. The brief and checkpoint carry everything else, so this stays
