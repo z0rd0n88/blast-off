@@ -200,7 +200,7 @@ through the job's tmux server).
 | `OPENROUTER_API_KEY` | none | an `sk-or-` key | Jev's key; none or another kind keeps `CLAUDE_FLAGS`. Passed to the unit only when it is `sk-or-` and `JOB_JEV` is not `0`; never given to a child | `run`, `start`, `resume`, `preflight` |
 | `JOB_JEV` | on | `0`, or anything else for on | `0`: no Jev | `run`, `start`, `resume`, `preflight` |
 | `JOB_JEV_MIN_CONF` | `0.7` | 0 to 1, at most 3 decimals | A Jev pick below this confidence keeps `CLAUDE_FLAGS` | `run`, `preflight` |
-| `JOB_CHILD_TIMEOUT` | `7200` | count | Seconds a child may run before it is stopped and the next child starts | `run`, `preflight` |
+| `JOB_CHILD_TIMEOUT` | `7200` | count | Seconds a child may run before it is stopped and the next child starts; the runner names any uncommitted paths it left in `checkpoint.md` | `run`, `preflight` |
 | `JOB_CAP_FACTOR` | `3` | count | Soft cap = Phase plan rows times this | `run`, `preflight` |
 | `JOB_MAX_CHILDREN` | unset | count | With Phase plan rows: the soft cap instead; with none: the hard cap (default 12) | `run`, `preflight` |
 | `JOB_USAGE_PAUSE` | `95` | count | Pause when a usage window is at or above this percent at a child's end | `run` |
@@ -231,7 +231,7 @@ through the job's tmux server).
 | 4 | hard child cap, counted over every run of the job in its `child-count` (no Phase plan row the runner reads; such a job ends `done` only once its Phase plan table has its rows, else exit 10) | add a Phase plan table with a row per phase and start again; that start can pause at `paused-cap` before any child, since the children already launched count against the first soft allotment, so `blast-off resume <job-dir>` then; raising `JOB_MAX_CHILDREN` alone gives more children, not a way to `done`; deleting `child-count` is the one reset of the count |
 | 5 | two children in a row left `checkpoint.md` unchanged | read the children's closing summaries in `run.log`; fix the brief or `Next action` |
 | 6 | soft cap reached, `status: paused-cap` | `blast-off resume <job-dir>` (a fresh allotment of the cap; child numbers go on) |
-| 7 | uncommitted paths the checkpoint does not name | commit, remove, or name them in the checkpoint; start again |
+| 7 | uncommitted paths the checkpoint does not name, before child 1 or after a child that ended its own turn (after a child the runner ended, the runner names them and goes on; only a name holding a newline still exits 7) | commit, remove, or name them in the checkpoint; start again |
 | 8 | usage limit, `status: paused-limit until <time>` | nothing while `status` shows the resume timer active; else `blast-off resume <job-dir>` after `<time>` |
 | 9 | a done Phase plan row lacks its commit or a PASS receipt for it | run the gate, `blast-off receipt`, fix the row's sha |
 | 10 | done refused: a done Phase plan row's Status cell says neither `PR #<pr>` nor `no PR` (or the Phase plan has no row the runner reads, or holds a line that is neither part of its one table nor a plain note under it, or there is a second Phase plan heading); or the CI of a PR named in such a cell is red, unread, or absent (no runs) while the PR's head commit has a workflow file or cannot be read in the workdir's repo | the last `run.log` line names the row or the PR, the case, and what to write or run. Row: add `PR #<pr>`, or `no PR` if the brief says the phase opens none; a Phase plan line named: rewrite it as a row of the one table (from the left margin, the header's cells, Status last) or delete it; a second Phase plan heading: rename or delete it. Red: fix CI and push. Then `blast-off ci-wait <job-dir> <pr>` after the last push. Absent: push to the PR branch so a run starts, then `ci-wait`; fetch the PR's head first if the line says it cannot be read. There is no override for a PR no workflow can start on (a branch or path filter): ask the owner, who can change the PR base or the trigger filter; `no PR` is no way out. Never add, remove or edit a workflow file to change a CI result |
@@ -339,7 +339,10 @@ not on `PATH`) are only there.
    hard; soft: `paused-cap`, exit 6). A due API back-off sleep. The checkpoint's fingerprint (the
    first 16 hex digits of its sha256) and a warning when it is over 150 lines. The flags.
    `child-count` updated, then the launch, the wait, the report, the stop. Usage read, and ` · usage
-   <figures>` appended to the Status cell of each row done by this child. The dirty-tree check. A
+   <figures>` appended to the Status cell of each row done by this child. The dirty-tree check: after a
+   child the runner itself ended (timeout, API error, death) it names that child's uncommitted paths
+   in `checkpoint.md` (a line under `## Next action`, one at the end of the Progress list) and goes
+   on; after a child that ended its own turn an unnamed path exits 7. A
    usage pause (exit 8) unless the child set `done` or `blocked`. A stall when the fingerprint did
    not change; the second in a row exits 5.
 

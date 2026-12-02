@@ -51,8 +51,11 @@ pid_start() {
   read -ra st <<< "${st##*) }"; echo "${st[19]}"
 }
 
-# chain_dirty <when>: exit 7 when the workdir's repo has uncommitted paths checkpoint.md does not name
-# (F5: a child's unexplained edits must not become the next child's). Porcelain v1 paths are relative
+# chain_dirty <when> [<ended by>]: exit 7 when the workdir's repo has uncommitted paths checkpoint.md does not name
+# (F5: a child's unexplained edits must not become the next child's). With <ended by> the runner itself ended the
+# child (timeout, API error, death; issue #55): that child had no turn left to name its work in flight, so
+# the runner names it (cp_note_dirty) and the chain goes on; a name holding a newline cannot be named and
+# still exits 7. Porcelain v1 paths are relative
 # to the repo root (git-status(1)); -z keeps odd names whole. A rename or copy, in the index (X) or the
 # work tree (Y, `git add -N`), is followed by a field holding its old name, which is skipped.
 # -uall lists untracked files one by one, so the job dir's own files (run.log) are skipped by prefix.
@@ -79,6 +82,11 @@ chain_dirty() {
   if [ "${#unnamed[@]}" -eq 0 ]; then
     [ "${#named[@]}" -eq 0 ] || log "tree $1: uncommitted, named in checkpoint.md: ${named[*]}"
     return 0
+  fi
+  if [ -n "${2:-}" ] && [[ ${unnamed[*]} != *$'\n'* ]]; then
+    cp_note_dirty "$1" "$2" "${unnamed[@]}"
+    log "tree $1, ended by $2: the runner named its uncommitted paths in checkpoint.md, with a Next action to commit or restore them"
+    chain_dirty "$1"; return  # once more without <ended by>: a path the note still does not name exits 7
   fi
   log "dirty tree $1: checkpoint.md does not name ${unnamed[*]}; git status --porcelain:"
   git -C "$WORKDIR" status --porcelain -uall >> "$LOG"
@@ -151,7 +159,7 @@ chain_run() {
   test -s "$JOB/brief.md" || die "missing $JOB/brief.md"
   test -s "$JOB/checkpoint.md" || die "missing $JOB/checkpoint.md"
   TIMEOUT="${JOB_CHILD_TIMEOUT:-7200}"
-  local n stalls=0 s u before after rows w limited back=
+  local n stalls=0 s u before after rows w limited endby back=
   # under start or the resume timer only the journal reads stderr, so a refusal goes to run.log too (P4R1-2)
   chain_nums || { log "$NUMS_ERR" >&2; exit 1; }
   chain_count || { log "$COUNT_ERR" >&2; exit 1; }
@@ -219,12 +227,12 @@ chain_run() {
 
     LAUNCHED="$n"; chain_count_set  # before the launch: a child cut off by a reboot still counts
     child_launch "$n"
-    w=0 limited=; child_wait || w=$?
+    w=0 limited='' endby=''; child_wait || w=$?
     case "$w" in
       0) child_report "$n"; child_stop ;;
-      1) log "child $n timed out after ${TIMEOUT}s; killing it, next child resumes from checkpoint"
-         child_stop force ;;
-      3) child_report "$n" failed.json; child_stop force
+      1) log "child $n timed out after ${TIMEOUT}s; killing it, next child resumes from checkpoint ($(cp_line step))"
+         child_stop force; endby="the runner's kill at JOB_CHILD_TIMEOUT ${TIMEOUT}s" ;;
+      3) child_report "$n" failed.json; child_stop force; endby="an API error ($(child_field error))"
          case "$(child_field error)" in
            rate_limit) limited="StopFailure rate_limit" ;;
            # errors that clear on their own wait JOB_API_BACKOFF (P3R2-3, a build choice; owner question P3Q7)
@@ -233,7 +241,7 @@ chain_run() {
            *) log "child $n ended on API error $(child_field error); next child resumes from checkpoint" ;;
          esac ;;
       *) log "child $n exited without its Stop hook after ${CHILD_AGE}s (exit ${CHILD_RC:-?}${CHILD_NOSTATUS:+; its pane is dead but neither its shell nor tmux gave a status, tmux may not have reaped it, issue #29}); its screen follows, next child resumes from checkpoint"
-         child_screen; child_stop force
+         child_screen; child_stop force; endby="its death (exit ${CHILD_RC:-unknown})"
          [ "${CHILD_RC:-}" != "$LIMIT_EXIT" ] || limited="exit $LIMIT_EXIT" ;;
     esac
     usage_read "$(child_field session_id)"
@@ -241,7 +249,8 @@ chain_run() {
     child_clean
     after="$(cp_fingerprint)"  # before the runner's own edit below, which is not the child's progress
     cp_mark_usage "$rows" "$USAGE"
-    chain_dirty "after child $n"
+    # after `after`: the runner's note of a killed child's paths is not that child's progress
+    chain_dirty "after child $n" "$endby"
     # A limit pauses the chain (F10) unless the child finished it: done and blocked are final.
     if [ -n "$limited$USAGE_OVER" ] && [[ ! $(cp_status) =~ ^(done|blocked)$ ]]; then
       usage_pause "${USAGE_OVER:-$USAGE_5H}" "${limited:+child $n hit a usage limit ($limited); }usage $USAGE${USAGE_OVER:+, at or above JOB_USAGE_PAUSE ${JOB_USAGE_PAUSE:-95}%}"
