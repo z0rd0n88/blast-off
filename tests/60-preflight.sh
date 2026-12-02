@@ -50,9 +50,10 @@ cat > "$FAKE_GH/prs.json" <<'EOF'
  {"number":14,"title":"near miss","headRefName":"feat/d","files":[{"path":"README.md.bak"},{"path":"libx/z"}]}]
 EOF
 # #60: running blast-off units of this repo. Each a sleeping unit named $TEST_ID-*: one in a worktree of the
-# workdir's repo (listed), one in another repo (not), one named as this job's own unit (not).
+# workdir's repo (listed), one in another repo (not), one named as this job's own unit (not), and one
+# named as a job's mail agent, `<unit>.notify-agent-<epoch>` in its workdir (not: no job runs there).
 g -C "$w" worktree add -q "$PWD/sib" -b sib
-for u in "sib:$PWD/sib" "far:$PWD/other" "pf:$w"; do
+for u in "sib:$PWD/sib" "far:$PWD/other" "pf:$w" "pf.notify-agent-1:$w"; do
   systemd-run --user --collect --quiet --unit="$TEST_ID-${u%%:*}" --working-directory="${u#*:}" sleep 600
 done
 before="$(ls -A "$JOB" | tr '\n' ' ')"
@@ -80,7 +81,7 @@ command grep -A1 -x 'pr list --state open --limit 100 --json number,title,headRe
   fail "gh pr list not the F9 query in workdir $w: $(cat "$FAKE_GH/calls")"
 has '^sibling jobs in this repo: 1$' p1.out
 has "^  $TEST_ID-sib\\.service: $PWD/sib\$" p1.out
-grep -qE -- "$TEST_ID-(far|pf)\\." p1.out && fail "a unit of another repo, or the job's own, listed as a sibling: $(cat p1.out)"
+grep -qE -- "^  $TEST_ID-(far|pf)\\." p1.out && fail "a unit of another repo, the job's own or a mail agent listed as a sibling: $(cat p1.out)"
 has '^behind: 1 \(git rev-list --count HEAD\.\.origin/main\)$' p1.out
 has '^preflight: ok$' p1.out
 [ "$(ls -A "$JOB" | tr '\n' ' ')" = "$before" ] || fail "preflight wrote into the job dir: $(ls -A "$JOB")"

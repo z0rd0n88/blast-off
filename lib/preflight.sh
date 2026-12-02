@@ -140,7 +140,7 @@ pf_prs() {
 }
 
 # #60: other active blast-off-*.service units whose WorkingDirectory shares this workdir's git common
-# dir: jobs in other worktrees of this repo. Each prints `<unit>: <workdir>`. Information only, never a refusal.
+# dir: jobs in other worktrees of this repo (`<unit>-exit-hook` has no WorkingDirectory). Each prints `<unit>: <workdir>`. Information only, never a refusal.
 pf_siblings() {
   local mine units u wd lines=()
   if ! mine="$(pf_common "$WORKDIR")"; then echo "sibling jobs in this repo: none checked (workdir not in git)"; return 0; fi
@@ -148,7 +148,8 @@ pf_siblings() {
     echo "sibling jobs in this repo: unavailable (systemctl --user list-units failed: $(head -c 200 <<< "$units" | tr '\n' ' ' | sed 's/ *$//'))"; return 0
   fi
   while read -r u _; do
-    [ -n "$u" ] && [ "$u" != "$UNIT.service" ] || continue
+    # a runner's name only, as job_init makes it: not `<unit>.notify-agent-<epoch>` (lib/notify.sh), nor this job
+    [[ $u =~ ^blast-off-[A-Za-z0-9_-]+\.service$ ]] && [ "$u" != "$UNIT.service" ] || continue
     wd="$(systemctl --user show "$u" -p WorkingDirectory --value 2>/dev/null)" || continue
     [ -n "$wd" ] && [ "$(pf_common "$wd")" = "$mine" ] || continue  # git -C '' would read the cwd
     lines+=("  $u: $wd")

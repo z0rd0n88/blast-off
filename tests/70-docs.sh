@@ -112,6 +112,8 @@ for s in 'When the owner says not to ask' 'go in brief §2 marked as your recomm
 done
 grep -qE '^3\. \*\*Confirm the Target set\*\* .*' "$skill" && [[ $K == *'or, when the owner said not to ask, once it is in brief §2 marked as your recommendation'* ]] ||
   fail "SKILL.md step 3 has no end for a no-questions instruction"
+[[ $R == *"when the owner said not to ask, it goes in §2 marked as the launcher's recommendation"* ]] ||
+  fail "README's Write a job still has the owner confirm the Target set under a no-questions instruction"
 # #60: two jobs in one repo: a README section, preflight's line, the skill's step 1
 two="$(sed -n '/^## Two jobs in one repo$/,/^## /p' "$readme" | tr '\n' ' ' | tr -s ' ')"
 [[ -n $two ]] || fail "README has no '## Two jobs in one repo' section"

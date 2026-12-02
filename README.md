@@ -45,7 +45,8 @@ Keep the job dir out of git (from inside the worktree, where `.git` is a file):
 
 1. Copy `templates/brief.md` and fill every section. §4's **Target set** is the exact list of tracked
    paths the job may change, plus a "may widen to" list; the owner confirms it as its own question
-   before launch. §9, the child protocol, stays verbatim.
+   before launch, or, when the owner said not to ask, it goes in §2 marked as the launcher's
+   recommendation and the hand-over lists it (the skill's run mode). §9, the child protocol, stays verbatim.
 2. Copy `templates/checkpoint.md`: `status: running`, one Phase plan row per phase (from the left
    margin, first cell its key, Status cell last), the first `Next action`. Keep the HTML comment: it lists the rules the runner enforces.
 3. The workdir's name (letters, digits, `-`, `_`) names the unit `blast-off-<name>.service` and the
