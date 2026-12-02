@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 27-notify-unit: the exit notice under a real unit (issue 56). The template has ExecStopPost= `notify %f`; `start`
+# turns it into the transient unit's property with this checkout's bin and the job dir, and passes
+# BLAST_OFF_NOTIFY_EMAIL by name. A runner killed by SIGKILL gets one mail (the fake msmtp) within 60 s; a runner
+# that ends done with no address gets one run.log line and no mail.
+source "$REPO/tests/lib.sh"
+use_fakes
+unset BLAST_OFF_NOTIFY_AGENT BLAST_OFF_EXIT_HOOK
+export CLAUDE_FLAGS="--model fake --effort low" GH_TOKEN=dummy-not-a-token BLAST_OFF_TRUST_SECONDS=45
+bo="$REPO/bin/blast-off"
+grep -qx 'ExecStopPost=@BLAST_OFF@ notify %f' "$REPO/systemd/blast-off@.service" || fail "template has no ExecStopPost= notify line"
+
+# killed runner, address set: one mail within 60 s
+new_job kill hang
+work="$(dirname "$JOB")"; unit="$TEST_ID-kill.service"
+BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid "$bo" start "$JOB" > start.out 2>&1 || fail "start: $(cat start.out)"
+grep -qF -- "-p ExecStopPost=\"$REPO/bin/blast-off\" notify \"$JOB\" " start.out || fail "start has no ExecStopPost= property: $(cat start.out)"
+grep -q -- '--setenv=BLAST_OFF_NOTIFY_EMAIL ' start.out || fail "start does not pass BLAST_OFF_NOTIFY_EMAIL: $(cat start.out)"
+wait_until 20 grep -q '^grandchild=' "$JOB/fake-marker" || fail "hanging child never ran: $(cat "$JOB/run.log" 2>&1)"
+post="$(systemctl --user show "$unit" -p ExecStopPost --value)"; echo "$post"
+[[ $post == *"argv[]=$REPO/bin/blast-off notify $JOB ;"* ]] || fail "unit ExecStopPost: $post"
+[ ! -e "$work/fake-mail" ] || fail "mail before the runner exited: $(cat "$work/fake-mail")"
+t0="$(date +%s)"
+systemctl --user kill -s KILL --kill-whom=main "$unit"
+wait_until 60 test -s "$work/fake-mail" || fail "no mail within 60 s of the kill: $(tail -5 "$JOB/run.log"); $(journalctl --user -u "$unit" -n 20 --no-pager 2>&1)"
+echo "mail after $(( $(date +%s) - t0 )) s"
+wait_until 60 not_active "$unit" || fail "runner unit still $(unit_state "$unit")"
+[ "$(grep -c '^==== to: ' "$work/fake-mail")" = 1 ] || fail "expected one mail: $(cat "$work/fake-mail")"
+grep -qx "Subject: blast-off $(basename "$work") exited 137 (SIGKILL)" "$work/fake-mail" || fail "subject: $(cat "$work/fake-mail")"
+grep -q ' notify: .* exited 137 (SIGKILL) at .* · mailed$' "$JOB/run.log" || fail "no mailed line: $(tail -3 "$JOB/run.log")"
+"$bo" stop "$JOB" > stop.out 2>&1 || fail "stop: $(cat stop.out)"  # the child scope outlives a SIGKILLed runner
+
+# done, no address: one line, no mail
+new_job plain "done"
+work="$(dirname "$JOB")"; unit="$TEST_ID-plain.service"
+env -u BLAST_OFF_NOTIFY_EMAIL "$bo" start "$JOB" > start2.out 2>&1 || fail "start (plain): $(cat start2.out)"
+wait_until 60 not_active "$unit" || fail "plain runner unit still $(unit_state "$unit")"
+wait_until 10 grep -q ' notify: ' "$JOB/run.log" || fail "no notify line: $(tail -5 "$JOB/run.log")"
+grep -q ' notify: .* runner exited 0 at .*status: done.* · mail not sent: BLAST_OFF_NOTIFY_EMAIL unset$' "$JOB/run.log" || fail "plain line: $(grep ' notify: ' "$JOB/run.log")"
+[ "$(grep -c ' notify: ' "$JOB/run.log")" = 1 ] || fail "expected one notify line: $(grep ' notify: ' "$JOB/run.log")"
+[ ! -e "$work/fake-mail" ] || fail "mail with no address"
+echo ok

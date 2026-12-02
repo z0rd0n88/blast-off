@@ -5,6 +5,8 @@
 # hand-started instance exits 1; `blast-off start` runs the transient form, passing those names with
 # --setenv and reading every [Service] directive below but ExecStart= as a -p property.
 # `blast-off install` writes this file with @BLAST_OFF@ replaced by the checkout's bin/blast-off.
+# ExecStopPost= runs after every runner exit, success or not, within TimeoutStopSec=: the exit notice (issue 56);
+# systemd hands it EXIT_CODE, EXIT_STATUS and SERVICE_RESULT (systemd.exec(5)). `start` writes it with the real paths.
 # No Restart=: the runner's non-zero exits are states (blocked, paused, ...), not failures.
 # No [Install]: never enabled (D6).
 [Unit]
@@ -13,6 +15,7 @@ Description=blast-off job %f
 [Service]
 Type=exec
 ExecStart=@BLAST_OFF@ run %f
+ExecStopPost=@BLAST_OFF@ notify %f
 Slice=blast-off.slice
 KillMode=control-group
 ManagedOOMPreference=avoid

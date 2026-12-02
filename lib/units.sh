@@ -23,7 +23,7 @@ unit_env() {
   [ "${JOB_JEV:-1}" = 0 ] || [[ ${OPENROUTER_API_KEY:-} != sk-or-* ]] || UNIT_ENV+=(--setenv=OPENROUTER_API_KEY)
   for v in JOB_MAX_CHILDREN JOB_CAP_FACTOR JOB_CHILD_TIMEOUT JOB_CHILD_MARGIN JOB_SESSION JOB_KEEP_WINDOWS BLAST_OFF_TRUST_SECONDS \
            JOB_USAGE_PAUSE JOB_RESUME_MARGIN JOB_API_BACKOFF BLAST_OFF_STATE_DIR BLAST_OFF_CI_APPEAR BLAST_OFF_CI_WATCH \
-           BLAST_OFF_CI_HEAD JOB_JEV JOB_JEV_MIN_CONF; do
+           BLAST_OFF_CI_HEAD JOB_JEV JOB_JEV_MIN_CONF BLAST_OFF_NOTIFY_EMAIL BLAST_OFF_NOTIFY_AGENT BLAST_OFF_EXIT_HOOK; do
     [ -z "${!v+x}" ] || UNIT_ENV+=(--setenv="$v")
   done
 }
@@ -38,12 +38,25 @@ unit_check() {
 }
 
 # The transient form of the template: same [Service] directives as -p properties, names by --setenv.
+# @BLAST_OFF@ and %f mean nothing in a property, so ExecStopPost= gets this checkout's bin and the job dir, each in
+# double quotes (a space stays in one word). A path holding a quote, backslash, `$`, `%` or control character, which
+# systemd would read as quoting, a variable or a specifier, leaves the unit with no exit notice, said on the terminal.
 unit_start() {
   unit_check
   unit_env
-  local args=(--user --collect --unit="$UNIT" --working-directory="$WORKDIR" "${UNIT_ENV[@]}") p
+  local args=(--user --collect --unit="$UNIT" --working-directory="$WORKDIR" "${UNIT_ENV[@]}") p b="$BLAST_OFF_HOME/bin/blast-off"
+  local bad='[[:cntrl:]"%$\\]'
   while IFS= read -r p; do
-    case "$p" in ExecStart=*) ;; *) args+=(-p "$p") ;; esac
+    case "$p" in
+      ExecStart=*) ;;
+      ExecStopPost=*)
+        if [[ $b$JOB =~ $bad ]]; then
+          echo "blast-off: warning: $b or $JOB holds a quote, backslash, \$, % or control character; the unit gets no exit notice (blast-off notify)" >&2
+          continue
+        fi
+        p="${p//@BLAST_OFF@/\"$b\"}"; args+=(-p "${p//%f/\"$JOB\"}") ;;
+      *) args+=(-p "$p") ;;
+    esac
   done < <(sed -n '/^\[Service\]/,/^\[/{/^[A-Za-z]*=/p}' "$TEMPLATE")
   args+=("$BLAST_OFF_HOME/bin/blast-off" run "$JOB")
   echo "systemd-run ${args[*]}"

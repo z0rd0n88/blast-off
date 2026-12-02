@@ -13,6 +13,7 @@ udir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 install_units > install.out 2>&1 || fail "install: $(cat install.out)"
 grep -qx "ExecStart=$REPO/bin/blast-off run %f" "$udir/blast-off@.service" || fail "template ExecStart: $(grep ExecStart "$udir/blast-off@.service" 2>&1)"
 grep -qx 'Slice=blast-off.slice' "$udir/blast-off@.service" || fail "template not in blast-off.slice"
+grep -qx "ExecStopPost=$REPO/bin/blast-off notify %f" "$udir/blast-off@.service" || fail "template ExecStopPost: $(grep ExecStopPost "$udir/blast-off@.service" 2>&1)"
 grep -qx 'MemoryAccounting=yes' "$udir/blast-off.slice" || fail "slice not installed"
 
 new_job job slow-done
