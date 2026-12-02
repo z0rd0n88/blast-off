@@ -67,4 +67,34 @@ rm -f fake-msmtp-fail
 mkdir nomsmtp; for t in bash date sed tr cut tee head cat grep dirname basename readlink pwd mv; do ln -s "$(command -v "$t")" nomsmtp/; done
 PATH="$PWD/nomsmtp" "$bo" notify "$JOB" > out8 2>&1 || fail "notify exited non-zero with no msmtp: $(cat out8)"
 grep -q ' · mail not sent: msmtp not installed$' "$JOB/run.log" || fail "no-msmtp line: $(tail -1 "$JOB/run.log")"
+
+# exit hook (D9): started as its own transient unit, never waited on; a temp fake systemd-run records its argv
+unset BLAST_OFF_NOTIFY_EMAIL
+mkdir fakerun
+printf '#!/usr/bin/env bash\n[ ! -e fake-run-fail ] || { echo "Failed to start transient service unit: Unit exists" >&2; exit 1; }\necho "$*" >> systemd-run.args\n' > fakerun/systemd-run
+chmod +x fakerun/systemd-run
+printf '#!/bin/sh\nexit 0\n' > hook.sh; chmod +x hook.sh
+hook="$PWD/hook.sh"
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_EXIT_HOOK="$hook" EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out9 2>&1 || fail "notify (hook): $(cat out9)"
+[ "$(cat systemd-run.args)" = "--user --collect --quiet --unit=blast-off-$name-exit-hook --setenv=PATH $hook $JOB 7" ] || fail "hook launch: $(cat systemd-run.args)"
+grep -q " exit hook: started blast-off-$name-exit-hook: $hook $JOB 7$" "$JOB/run.log" || fail "hook line: $(tail -2 "$JOB/run.log")"
+# a hook named on PATH resolves to its full path; a killed runner passes 128+n
+PATH="$PWD/fakerun:$PWD:$PATH" BLAST_OFF_EXIT_HOOK=hook.sh EXIT_CODE=killed EXIT_STATUS=TERM "$bo" notify "$JOB" > out10 2>&1 || fail "notify (hook on PATH): $(cat out10)"
+[ "$(sed -n 2p systemd-run.args)" = "--user --collect --quiet --unit=blast-off-$name-exit-hook --setenv=PATH $hook $JOB 143" ] || fail "hook on PATH: $(cat systemd-run.args)"
+# not executable, unknown exit, systemd-run failing: one line each, nothing started, exit 0
+chmod -x hook.sh; rm systemd-run.args
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_EXIT_HOOK="$hook" EXIT_CODE=exited EXIT_STATUS=0 "$bo" notify "$JOB" > out11 2>&1 || fail "notify (hook not executable): $(cat out11)"
+grep -q " exit hook: not started: BLAST_OFF_EXIT_HOOK '$hook' names no executable$" "$JOB/run.log" || fail "not-executable line: $(tail -2 "$JOB/run.log")"
+chmod +x hook.sh
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_EXIT_HOOK="$hook" "$bo" notify "$JOB" > out12 2>&1 || fail "notify (hook, unknown exit): $(cat out12)"
+grep -q ' exit hook: not started: exit code unknown$' "$JOB/run.log" || fail "unknown-exit line: $(tail -2 "$JOB/run.log")"
+touch fake-run-fail
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_EXIT_HOOK="$hook" EXIT_CODE=exited EXIT_STATUS=1 "$bo" notify "$JOB" > out13 2>&1 || fail "notify (systemd-run fails): $(cat out13)"
+grep -q ' exit hook: not started: systemd-run exited 1: Failed to start transient service unit: Unit exists$' "$JOB/run.log" || fail "systemd-run failure line: $(tail -2 "$JOB/run.log")"
+[ ! -e systemd-run.args ] || fail "hook started when it should not: $(cat systemd-run.args)"
+rm fake-run-fail
+# no hook set: no hook line
+n0="$(grep -c ' exit hook: ' "$JOB/run.log")"
+EXIT_CODE=exited EXIT_STATUS=0 "$bo" notify "$JOB" > out14 2>&1 || fail "notify (no hook): $(cat out14)"
+[ "$(grep -c ' exit hook: ' "$JOB/run.log")" = "$n0" ] || fail "hook line with no hook set"
 echo ok

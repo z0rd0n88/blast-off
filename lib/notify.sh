@@ -3,7 +3,7 @@
 # runner exit, success or not (owner D4). It writes one run.log line and, with BLAST_OFF_NOTIFY_EMAIL set, mails the
 # same text through msmtp (the owner's ~/.msmtprc; README "Exit email"). No address, no msmtp, or a failed send: the
 # line says why and nothing else happens. notify never fails: ExecStopPost= runs inside TimeoutStopSec=60, so the
-# send is bounded at 30 s. It works by hand too, with no systemd environment.
+# send is bounded at 25 s and each unit start at 10 s. It works by hand too, with no systemd environment.
 
 # notify_code: NOTIFY_CODE, the runner's exit as text, and NOTIFY_NUM, its number (empty when unknown). systemd
 # passes EXIT_CODE (exited, killed or dumped) and EXIT_STATUS (the status, or the signal's name) to ExecStopPost=
@@ -50,11 +50,31 @@ notify_mail() {
   fi
   command -v msmtp >/dev/null || { NOTIFY_WHY="mail not sent: msmtp not installed"; return 1; }
   err="$(printf 'To: %s\nSubject: %s\nDate: %s\n\n%s\n' "$a" "$1" "$(date -R)" "$2" |
-    timeout 30 msmtp -- "$a" 2>&1 >/dev/null)" || rc=$?
+    timeout 25 msmtp -- "$a" 2>&1 >/dev/null)" || rc=$?
   if [ "$rc" != 0 ]; then
     NOTIFY_WHY="mail not sent: msmtp exited $rc$([ -z "$err" ] || echo ": $(notify_clean "${err%%$'\n'*}")")"; return 1
   fi
   NOTIFY_WHY=mailed
+}
+
+# notify_hook: the exit hook for other tools (owner D9, a contract the watcher codes against). With BLAST_OFF_EXIT_HOOK
+# naming an executable (a path, or a name on PATH), start it as `<hook> <job-dir> <exit-code>` in its own transient
+# unit, so the runner unit's stop does not kill it; never wait on it. The code is a number (128+n for a signal), so
+# an unknown exit starts nothing. One line either way; never fails.
+notify_hook() {
+  local h="${BLAST_OFF_EXIT_HOOK:-}" p err rc=0
+  [ -n "$h" ] || return 0
+  p="$(command -v -- "$h" 2>/dev/null)" || p=''
+  if [[ $p != /* ]] || [ -d "$p" ] || [ ! -x "$p" ]; then
+    log "exit hook: not started: BLAST_OFF_EXIT_HOOK '$(notify_clean "$h")' names no executable"; return 0
+  fi
+  [ -n "$NOTIFY_NUM" ] || { log "exit hook: not started: exit code unknown"; return 0; }
+  err="$(timeout 10 systemd-run --user --collect --quiet --unit="$UNIT-exit-hook" --setenv=PATH "$p" "$JOB" "$NOTIFY_NUM" 2>&1)" || rc=$?
+  if [ "$rc" = 0 ]; then
+    log "exit hook: started $UNIT-exit-hook: $(notify_clean "$p") $JOB $NOTIFY_NUM"
+  else
+    log "exit hook: not started: systemd-run exited $rc$([ -z "$err" ] || echo ": $(notify_clean "${err%%$'\n'*}")")"
+  fi
 }
 
 # notify_run: the `notify` command. Every step's failure is a line, never an exit.
@@ -62,4 +82,5 @@ notify_run() {
   notify_text
   notify_mail "$NOTIFY_SUBJECT" "$NOTIFY_BODY" || true
   log "notify: $NOTIFY_BODY · $NOTIFY_WHY"
+  notify_hook || true
 }

@@ -10,10 +10,11 @@ export CLAUDE_FLAGS="--model fake --effort low" GH_TOKEN=dummy-not-a-token BLAST
 bo="$REPO/bin/blast-off"
 grep -qx 'ExecStopPost=@BLAST_OFF@ notify %f' "$REPO/systemd/blast-off@.service" || fail "template has no ExecStopPost= notify line"
 
-# killed runner, address set: one mail within 60 s
+# killed runner, address set: one mail within 60 s; the exit hook (D9) runs in its own unit after the runner's is gone
 new_job kill hang
 work="$(dirname "$JOB")"; unit="$TEST_ID-kill.service"
-BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid "$bo" start "$JOB" > start.out 2>&1 || fail "start: $(cat start.out)"
+printf '#!/bin/sh\nsleep 3\necho "$1 $2" > "$1/hook-ran"\n' > "$work/hook.sh"; chmod +x "$work/hook.sh"
+BLAST_OFF_EXIT_HOOK="$work/hook.sh" BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid "$bo" start "$JOB" > start.out 2>&1 || fail "start: $(cat start.out)"
 grep -qF -- "-p ExecStopPost=\"$REPO/bin/blast-off\" notify \"$JOB\" " start.out || fail "start has no ExecStopPost= property: $(cat start.out)"
 grep -q -- '--setenv=BLAST_OFF_NOTIFY_EMAIL ' start.out || fail "start does not pass BLAST_OFF_NOTIFY_EMAIL: $(cat start.out)"
 wait_until 20 grep -q '^grandchild=' "$JOB/fake-marker" || fail "hanging child never ran: $(cat "$JOB/run.log" 2>&1)"
@@ -28,6 +29,11 @@ wait_until 60 not_active "$unit" || fail "runner unit still $(unit_state "$unit"
 [ "$(grep -c '^==== to: ' "$work/fake-mail")" = 1 ] || fail "expected one mail: $(cat "$work/fake-mail")"
 grep -qx "Subject: blast-off $(basename "$work") exited 137 (SIGKILL)" "$work/fake-mail" || fail "subject: $(cat "$work/fake-mail")"
 grep -q ' notify: .* exited 137 (SIGKILL) at .* · mailed$' "$JOB/run.log" || fail "no mailed line: $(tail -3 "$JOB/run.log")"
+grep -q -- '--setenv=BLAST_OFF_EXIT_HOOK ' start.out || fail "start does not pass BLAST_OFF_EXIT_HOOK: $(cat start.out)"
+grep -q " exit hook: started $TEST_ID-kill-exit-hook: $work/hook.sh $JOB 137$" "$JOB/run.log" || fail "no hook line: $(tail -3 "$JOB/run.log")"
+# the hook sleeps 3 s, so it outlives the runner unit's stop only in its own unit
+wait_until 30 test -s "$JOB/hook-ran" || fail "exit hook never ran: $(journalctl --user -u "$TEST_ID-kill-exit-hook" -n 10 --no-pager 2>&1)"
+[ "$(cat "$JOB/hook-ran")" = "$JOB 137" ] || fail "hook args: $(cat "$JOB/hook-ran")"
 "$bo" stop "$JOB" > stop.out 2>&1 || fail "stop: $(cat stop.out)"  # the child scope outlives a SIGKILLed runner
 
 # done, no address: one line, no mail
