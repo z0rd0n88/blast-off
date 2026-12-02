@@ -51,7 +51,9 @@ notify_mail() {
     NOTIFY_WHY="mail not sent: BLAST_OFF_NOTIFY_EMAIL is not one plain address"; return 1
   fi
   command -v msmtp >/dev/null || { NOTIFY_WHY="mail not sent: msmtp not installed"; return 1; }
-  err="$(printf 'To: %s\nSubject: %s\nDate: %s\n\n%s\n' "$a" "$1" "$(date -R)" "$2" |
+  # UTF-8 text declared (checkpoint and agent text hold dashes and quotes); lines folded under the 998-character limit
+  err="$({ printf 'To: %s\nSubject: %s\nDate: %s\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n' \
+             "$a" "$1" "$(date -R)"; printf '%s\n' "$2" | fold -s -w 900; } |
     timeout 25 msmtp -- "$a" 2>&1 >/dev/null)" || rc=$?
   if [ "$rc" != 0 ]; then
     NOTIFY_WHY="mail not sent: msmtp exited $rc$(notify_first "$err")"; return 1

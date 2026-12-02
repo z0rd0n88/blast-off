@@ -29,6 +29,7 @@ grep -qx '==== to: -- owner@example.invalid' fake-mail || fail "msmtp args: $(he
 grep -qx 'To: owner@example.invalid' fake-mail || fail "no To header: $(cat fake-mail)"
 grep -qx "Subject: blast-off $name exited 7" fake-mail || fail "subject: $(cat fake-mail)"
 grep -q "^$name runner exited 7 at [0-9T:-]*Z\. Last checkpoint: status: running; phase: 1 of 1; step: 2.3 round 2 fixes\.$" fake-mail || fail "body: $(cat fake-mail)"
+grep -qx 'Content-Type: text/plain; charset=UTF-8' fake-mail && grep -qx 'MIME-Version: 1.0' fake-mail || fail "no UTF-8 text headers (B-R1-A-1): $(cat fake-mail)"
 grep -q " notify: $name runner exited 7 at .* · mailed$" "$JOB/run.log" || fail "sent line: $(tail -1 "$JOB/run.log")"
 [ "$(lines)" = 2 ] || fail "expected one more line: $(cat "$JOB/run.log")"
 
@@ -121,6 +122,11 @@ rm -f fake-mail
 "$bo" notify "$JOB" --agent 7 > out18 2>&1 || fail "notify --agent: $(cat out18)"
 grep -qx "Subject: blast-off $name exited 7: what happened" fake-mail || fail "agent subject: $(cat fake-mail)"
 grep -qx 'fake agent summary' fake-mail || fail "agent body: $(cat fake-mail)"
+# a long agent paragraph is wrapped under the 998-character line limit (B-R1-A-1)
+rm -f fake-mail; printf '%0.sword ' $(seq 400) > fake-agent-long
+"$bo" notify "$JOB" --agent 7 > out18b 2>&1 || fail "notify --agent (long): $(cat out18b)"
+[ "$(awk 'length > 998' fake-mail | wc -l)" = 0 ] && [ "$(grep -c '^word word' fake-mail)" -ge 2 ] || fail "long agent text not wrapped: $(awk '{print length}' fake-mail | tr '\n' ' ')"
+rm fake-agent-long
 grep -q -- '-p --model fake --effort low --tools $' fake-agent-args || fail "claude -p flags: $(cat fake-agent-args)"
 grep -q "^$name runner exited 7" fake-agent-in && grep -q '^--- checkpoint.md' fake-agent-in && grep -q '^--- run.log' fake-agent-in || fail "agent input: $(cat fake-agent-in)"
 grep -q ' agent email: mailed$' "$JOB/run.log" || fail "agent mailed line: $(tail -2 "$JOB/run.log")"
