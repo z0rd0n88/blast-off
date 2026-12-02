@@ -97,4 +97,37 @@ rm fake-run-fail
 n0="$(grep -c ' exit hook: ' "$JOB/run.log")"
 EXIT_CODE=exited EXIT_STATUS=0 "$bo" notify "$JOB" > out14 2>&1 || fail "notify (no hook): $(cat out14)"
 [ "$(grep -c ' exit hook: ' "$JOB/run.log")" = "$n0" ] || fail "hook line with no hook set"
+
+# agent email (owner D5): off by default; BLAST_OFF_NOTIFY_AGENT=1 starts `notify <job-dir> --agent <code>` in its own
+# unit after a sent plain mail, never waited on; --agent mails what claude -p (no tools) wrote, or logs why not
+rm -f systemd-run.args fake-mail
+export BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid CLAUDE_FLAGS="--model fake --effort low"
+PATH="$PWD/fakerun:$PATH" EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out15 2>&1 || fail "notify (agent off): $(cat out15)"
+[ ! -e systemd-run.args ] || fail "agent started while off: $(cat systemd-run.args)"
+! grep -q ' agent email: ' "$JOB/run.log" || fail "agent line while off"
+rm -f fake-mail
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_NOTIFY_AGENT=1 EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out16 2>&1 || fail "notify (agent on): $(cat out16)"
+[ "$(grep -c '^==== to: ' fake-mail)" = 1 ] || fail "plain mail missing with the agent on: $(cat fake-mail)"
+[ "$(cat systemd-run.args)" = "--user --collect --quiet --unit=blast-off-$name-notify-agent --slice=blast-off.slice --working-directory=$work --setenv=PATH --setenv=CLAUDE_FLAGS --setenv=BLAST_OFF_NOTIFY_EMAIL $REPO/bin/blast-off notify $JOB --agent 7" ] ||
+  fail "agent launch: $(cat systemd-run.args)"
+grep -q " agent email: started blast-off-$name-notify-agent$" "$JOB/run.log" || fail "agent started line: $(tail -2 "$JOB/run.log")"
+# no plain mail sent: the agent is not started
+rm -f systemd-run.args
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_NOTIFY_EMAIL='' BLAST_OFF_NOTIFY_AGENT=1 EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out17 2>&1 || fail "notify (agent, no mail): $(cat out17)"
+[ ! -e systemd-run.args ] || fail "agent started with no plain mail: $(cat systemd-run.args)"
+grep -q ' agent email: not started: mail not sent: BLAST_OFF_NOTIFY_EMAIL unset$' "$JOB/run.log" || fail "agent no-mail line: $(tail -2 "$JOB/run.log")"
+# the agent step itself (what its unit runs): one mail with claude's text; claude -p gets no tools
+rm -f fake-mail
+"$bo" notify "$JOB" --agent 7 > out18 2>&1 || fail "notify --agent: $(cat out18)"
+grep -qx "Subject: blast-off $name exited 7: what happened" fake-mail || fail "agent subject: $(cat fake-mail)"
+grep -qx 'fake agent summary' fake-mail || fail "agent body: $(cat fake-mail)"
+grep -q -- '-p --model fake --effort low --tools $' fake-agent-args || fail "claude -p flags: $(cat fake-agent-args)"
+grep -q "^$name runner exited 7" fake-agent-in && grep -q '^--- checkpoint.md' fake-agent-in && grep -q '^--- run.log' fake-agent-in || fail "agent input: $(cat fake-agent-in)"
+grep -q ' agent email: mailed$' "$JOB/run.log" || fail "agent mailed line: $(tail -2 "$JOB/run.log")"
+# claude fails (usage limit, auth, network): one line, no mail, exit 0
+rm -f fake-mail; touch fake-agent-fail
+"$bo" notify "$JOB" --agent 7 > out19 2>&1 || fail "notify --agent (claude fails): $(cat out19)"
+[ ! -e fake-mail ] || fail "agent mail after claude failed"
+grep -q ' agent email: not sent: claude exited 1: Error: usage limit reached$' "$JOB/run.log" || fail "agent failure line: $(tail -2 "$JOB/run.log")"
+rm fake-agent-fail
 echo ok

@@ -16,7 +16,8 @@
 #                                             refused, paused-cap, paused-limit with no timer), or no read for
 #                                             60 s (at least one retry); 1 when it cannot start watching
 #        blast-off notify <job-dir>           the unit's ExecStopPost=: one run.log line on the runner's exit, mailed to
-#                                             BLAST_OFF_NOTIFY_EMAIL through msmtp when set; exits 0 whatever happens
+#                                             BLAST_OFF_NOTIFY_EMAIL through msmtp when set, then the exit hook and the
+#                                             agent email when set; exits 0 whatever happens
 #        blast-off install                    write the template and slice to ~/.config/systemd/user
 #        blast-off preflight <job-dir> [workdir]  print start's flags and level, cap, account, usage, estimate, slice, PRs, behind; exit 1 to refuse
 #        blast-off receipt <job-dir> <phase> [workdir]  last GATE: line of gate-logs/phase-<phase>.log + HEAD -> phase-<phase>.json
@@ -45,6 +46,8 @@
 #        BLAST_OFF_NOTIFY_EMAIL    notify's address (msmtp, ~/.msmtprc); unset: run.log only
 #        BLAST_OFF_EXIT_HOOK       an executable notify starts, never waits on, as <hook> <job-dir> <exit-code>
 #                                  in its own unit <unit>-exit-hook (a signal's exit is 128+n)
+#        BLAST_OFF_NOTIFY_AGENT    1: after the plain mail, notify starts `notify <job-dir> --agent <code>` in its own
+#                                  unit <unit>-notify-agent: claude -p (no tools, CLAUDE_FLAGS) mails what happened
 #        JOB_BASE=main             preflight's behind count: git rev-list --count HEAD..origin/<JOB_BASE>
 #        BLAST_OFF_ESTIMATE_FROM   preflight's usage estimate from that checkpoint.md's phase rows (default: this job's)
 # Exit:  0 done · 1 usage, dependency or runner error · 3 blocked (needs the owner) · 4 hard child cap reached
@@ -95,7 +98,7 @@ case "${1:-}" in
   preflight) job_init "${2:-}" "${3:-}"; preflight_run ;;
   receipt) job_init "${2:-}" "${4:-}"; receipt_write "${3:-}" ;;
   ci-wait) job_init "${2:-}" "${4:-}"; ci_wait "${3:-}" ;;
-  notify) job_init "${2:-}"; notify_run || true; exit 0 ;;
+  notify) job_init "${2:-}"; if [ "${3:-}" = --agent ]; then notify_agent_run "${4:-}" || true; else notify_run || true; fi; exit 0 ;;
   install) units_install ;;
   -h|--help|"") sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d' ;;
   *) die "unknown command '$1' (see blast-off --help)" ;;

@@ -77,10 +77,43 @@ notify_hook() {
   fi
 }
 
+# notify_agent: the second, agent-written email (owner D5): off unless BLAST_OFF_NOTIFY_AGENT=1, and only after the
+# plain mail went out. It starts `notify <job-dir> --agent <code>` in its own transient unit, so the runner unit's
+# stop does not kill it and the plain mail never waits on it. A failed start is one line, and that is all.
+notify_agent() {
+  local err rc=0
+  [ "${BLAST_OFF_NOTIFY_AGENT:-}" = 1 ] || return 0
+  [ "$NOTIFY_WHY" = mailed ] || { log "agent email: not started: $NOTIFY_WHY"; return 0; }
+  err="$(timeout 10 systemd-run --user --collect --quiet --unit="$UNIT-notify-agent" --slice=blast-off.slice \
+    --working-directory="$WORKDIR" --setenv=PATH --setenv=CLAUDE_FLAGS --setenv=BLAST_OFF_NOTIFY_EMAIL \
+    "$BLAST_OFF_HOME/bin/blast-off" notify "$JOB" --agent "$NOTIFY_CODE" 2>&1)" || rc=$?
+  if [ "$rc" = 0 ]; then log "agent email: started $UNIT-notify-agent"
+  else log "agent email: not started: systemd-run exited $rc$([ -z "$err" ] || echo ": $(notify_clean "${err%%$'\n'*}")")"; fi
+}
+
+# notify_agent_run <code>: `notify <job-dir> --agent <code>`, in the agent's unit. A headless claude with no tools
+# reads the exit, run.log's last 80 lines and checkpoint.md on stdin and writes what happened and the next step;
+# that text is mailed. Bounded at 300 s; a failure (usage limit, auth, network) is one line.
+notify_agent_run() {
+  local code out rc=0
+  code="$(notify_clean "${1:-unknown}")"
+  # shellcheck disable=SC2086  # CLAUDE_FLAGS is split on purpose, as for every child
+  out="$({ echo "$NAME runner exited $code. Below are the last 80 lines of its run.log and its checkpoint.md."
+           echo "In plain English, under 200 words, for the job's owner: what happened (what failed, or that it finished) and the next step. Text only."
+           echo "--- run.log"; tail -n 80 "$LOG" 2>/dev/null; echo "--- checkpoint.md"; head -c 20000 "$JOB/checkpoint.md" 2>/dev/null
+         } | timeout 300 claude -p ${CLAUDE_FLAGS:-} --tools "" 2>&1)" || rc=$?
+  if [ "$rc" != 0 ] || [ -z "$out" ]; then
+    log "agent email: not sent: claude exited $rc$([ -z "$out" ] || echo ": $(notify_clean "${out%%$'\n'*}")")"; return 0
+  fi
+  notify_mail "blast-off $NAME exited $code: what happened" "${out:0:8000}" || true
+  log "agent email: $NOTIFY_WHY"
+}
+
 # notify_run: the `notify` command. Every step's failure is a line, never an exit.
 notify_run() {
   notify_text
   notify_mail "$NOTIFY_SUBJECT" "$NOTIFY_BODY" || true
   log "notify: $NOTIFY_BODY · $NOTIFY_WHY"
   notify_hook || true
+  notify_agent || true
 }
