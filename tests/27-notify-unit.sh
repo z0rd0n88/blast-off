@@ -65,11 +65,14 @@ work="$(dirname "$JOB")"; unit="$TEST_ID-agent.service"
 BLAST_OFF_NOTIFY_AGENT=1 BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid "$bo" start "$JOB" > start3.out 2>&1 || fail "start (agent): $(cat start3.out)"
 grep -q -- '--setenv=BLAST_OFF_NOTIFY_AGENT ' start3.out || fail "start does not pass BLAST_OFF_NOTIFY_AGENT: $(cat start3.out)"
 wait_until 60 not_active "$unit" || fail "agent runner unit still $(unit_state "$unit")"
-wait_until 60 eval '[ "$(grep -c "^==== to: " "$work/fake-mail" 2>/dev/null)" = 2 ]' ||
-  fail "expected two mails: $(cat "$work/fake-mail" 2>&1); $(tail -4 "$JOB/run.log"); $(journalctl --user -u "$TEST_ID-agent.notify-agent-*" -n 10 --no-pager 2>&1)"
+# The agent logs "mailed" only after msmtp exits, so both mails are whole once it is there (the fake writes
+# the ==== line before the body).
+wait_until 60 grep -q ' agent email: mailed$' "$JOB/run.log" ||
+  fail "no agent mailed line: $(cat "$work/fake-mail" 2>&1); $(tail -4 "$JOB/run.log"); $(journalctl --user -u "$TEST_ID-agent.notify-agent-*" -n 10 --no-pager 2>&1)"
+[ "$(grep -c "^==== to: " "$work/fake-mail" 2>/dev/null)" = 2 ] || fail "expected two mails: $(cat "$work/fake-mail" 2>&1)"
 grep -qx "Subject: blast-off $(basename "$work") exited 0" "$work/fake-mail" || fail "plain subject: $(cat "$work/fake-mail")"
 grep -qx "Subject: blast-off $(basename "$work") exited 0: what happened" "$work/fake-mail" && grep -qx 'fake agent summary' "$work/fake-mail" ||
   fail "agent mail: $(cat "$work/fake-mail")"
-grep -qE " agent email: started $TEST_ID-agent\.notify-agent-[0-9]+$" "$JOB/run.log" && grep -q ' agent email: mailed$' "$JOB/run.log" ||
+grep -qE " agent email: started $TEST_ID-agent\.notify-agent-[0-9]+$" "$JOB/run.log" ||
   fail "agent lines: $(grep 'agent email' "$JOB/run.log")"
 echo ok
