@@ -38,8 +38,9 @@ unit_check() {
 }
 
 # The transient form of the template: same [Service] directives as -p properties, names by --setenv.
-# @BLAST_OFF@ and %f mean nothing in a property, so ExecStopPost= gets this checkout's bin and the job dir, each in
-# double quotes (a space stays in one word). A path holding a quote, backslash, `$`, `%` or control character, which
+# @BLAST_OFF@ and %f mean nothing in a property, so ExecStopPost= is the template's line written out: `-` (a failing
+# notify never marks the unit failed), this checkout's bin and the job dir, each in double quotes (a space stays in
+# one word). Built whole, never by ${p//...}: bash 5.2 reads an `&` in the replacement as the match (D-1). A path holding a quote, backslash, `$`, `%` or control character, which
 # systemd would read as quoting, a variable or a specifier, leaves the unit with no exit notice, said on the terminal.
 unit_start() {
   unit_check
@@ -54,7 +55,7 @@ unit_start() {
           echo "blast-off: warning: $b or $JOB holds a quote, backslash, \$, % or control character; the unit gets no exit notice (blast-off notify)" >&2
           continue
         fi
-        p="${p//@BLAST_OFF@/\"$b\"}"; args+=(-p "${p//%f/\"$JOB\"}") ;;
+        args+=(-p "ExecStopPost=-\"$b\" notify \"$JOB\"") ;;
       *) args+=(-p "$p") ;;
     esac
   done < <(sed -n '/^\[Service\]/,/^\[/{/^[A-Za-z]*=/p}' "$TEMPLATE")

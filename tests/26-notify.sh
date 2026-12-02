@@ -130,4 +130,16 @@ rm -f fake-mail; touch fake-agent-fail
 [ ! -e fake-mail ] || fail "agent mail after claude failed"
 grep -q ' agent email: not sent: claude exited 1: Error: usage limit reached$' "$JOB/run.log" || fail "agent failure line: $(tail -2 "$JOB/run.log")"
 rm fake-agent-fail
+
+# start writes the unit's ExecStopPost= with the real paths, quoted, `-` so a failing notify never marks the unit
+# failed; a path with `&` and a space stays whole (bash 5.2 patsub_replacement, D-1); one with `$` gets a warning
+# and no ExecStopPost=. Through the temp fake systemd-run: argv only, no unit
+odd="$PWD/p&q r/wk/job"; mkdir -p "$odd"; cp "$JOB/brief.md" "$JOB/checkpoint.md" "$odd/"
+rm -f systemd-run.args
+PATH="$PWD/fakerun:$PATH" GH_TOKEN=dummy-not-a-token "$bo" start "$odd" > out20 2>&1 || fail "start (odd path): $(cat out20)"
+grep -qF -- "-p ExecStopPost=-\"$REPO/bin/blast-off\" notify \"$odd\" " systemd-run.args || fail "ExecStopPost property: $(cat systemd-run.args)"
+dol="$PWD/d\$x/wk/job"; mkdir -p "$dol"; cp "$JOB/brief.md" "$JOB/checkpoint.md" "$dol/"; rm -f systemd-run.args
+PATH="$PWD/fakerun:$PATH" GH_TOKEN=dummy-not-a-token "$bo" start "$dol" > out21 2>&1 || fail "start (\$ path): $(cat out21)"
+! grep -q ExecStopPost systemd-run.args || fail "ExecStopPost with a \$ path: $(cat systemd-run.args)"
+grep -q 'the unit gets no exit notice' out21 || fail "no warning for a \$ path: $(cat out21)"
 echo ok
