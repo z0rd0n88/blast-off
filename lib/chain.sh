@@ -93,6 +93,12 @@ chain_dirty() {
   chain_end 7 "dirty tree; commit, revert or name those paths in checkpoint.md (a name with no '/' or '.' in backticks), then run again"
 }
 
+# The one default of each child clock (issue #57): run, child_launch and preflight all read these.
+# JOB_CHILD_MARGIN is the child's: the brief has it hand back once fewer seconds are left before
+# JOB_CHILD_DEADLINE (launch + JOB_CHILD_TIMEOUT, UTC) than this; the runner only passes it on.
+# shellcheck disable=SC2034  # CHILD_MARGIN_DEFAULT: read by child_launch and preflight
+CHILD_TIMEOUT_DEFAULT=7200 CHILD_MARGIN_DEFAULT=1200
+
 # What the runner needs on PATH (preflight checks the same list, and gh).
 DEPS="claude tmux python3 jq systemd-run systemctl git realpath"
 
@@ -101,7 +107,7 @@ DEPS="claude tmux python3 jq systemd-run systemctl git realpath"
 # no cap) or has a leading zero (P5R1-4, owner Q3: shell arithmetic reads 010 as 8 and 08 as an error).
 chain_nums() {
   local v
-  for v in JOB_MAX_CHILDREN JOB_CAP_FACTOR JOB_CHILD_TIMEOUT JOB_USAGE_PAUSE JOB_RESUME_MARGIN JOB_API_BACKOFF; do
+  for v in JOB_MAX_CHILDREN JOB_CAP_FACTOR JOB_CHILD_TIMEOUT JOB_CHILD_MARGIN JOB_USAGE_PAUSE JOB_RESUME_MARGIN JOB_API_BACKOFF; do
     [[ ${!v:-0} =~ ^(0|[1-9][0-9]{0,8})$ ]] ||
       { NUMS_ERR="$v=${!v@Q} is not a whole number of at most 9 digits with no leading zero"; return 1; }
   done
@@ -158,7 +164,7 @@ chain_run() {
   local b; for b in $DEPS; do command -v "$b" >/dev/null || die "$b not on PATH"; done
   test -s "$JOB/brief.md" || die "missing $JOB/brief.md"
   test -s "$JOB/checkpoint.md" || die "missing $JOB/checkpoint.md"
-  TIMEOUT="${JOB_CHILD_TIMEOUT:-7200}"
+  TIMEOUT="${JOB_CHILD_TIMEOUT:-$CHILD_TIMEOUT_DEFAULT}"
   local n stalls=0 s u before after rows w limited endby back=
   # under start or the resume timer only the journal reads stderr, so a refusal goes to run.log too (P4R1-2)
   chain_nums || { log "$NUMS_ERR" >&2; exit 1; }

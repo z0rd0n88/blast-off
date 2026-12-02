@@ -13,6 +13,8 @@
 #        dirty (step; leaves untracked stray.txt in the workdir) · dirty-named (step; leaves named.txt, names it in the checkpoint)
 #        dirty-hang (step; leaves untracked killed.txt and bare-named wip, then hangs with no Stop hook: the runner's timeout kill)
 #        dirty-hang-nl (dirty-hang, plus an untracked file whose name holds a newline) · dirty-die (step; leaves died.txt, then dies like die)
+#        deadline (round loop: before each round, hand back once fewer than JOB_CHILD_MARGIN seconds are left before
+#          JOB_CHILD_DEADLINE; else commit round-<i>.txt and add a Progress line, sleep 1; then the Stop hook)
 #        ratelimit / apierr / authfail (step; then the StopFailure hook with error rate_limit / overloaded / authentication_failed, no Stop hook)
 #        die75 (exit 75, the child code reserved for a usage limit, with no Stop hook)
 #        close (mark the first pending Phase plan row `done · no PR`; with none pending, status done)
@@ -61,6 +63,8 @@ echo "settings=$settings" >> "$JOB_DIR/fake-marker"
 echo "claude_env=$(env | grep -c '^CLAUDE' || true)" >> "$JOB_DIR/fake-marker"
 # openrouter: whether OPENROUTER_API_KEY reached this child (the runner's tmux server drops it, P7R1-1)
 echo "openrouter=$([ -n "${OPENROUTER_API_KEY:-}" ] && echo set || echo unset)" >> "$JOB_DIR/fake-marker"
+# clock: the kill time and hand-back margin the runner gave this child (issue #57), and when it started
+echo "clock child=$JOB_CHILD deadline=${JOB_CHILD_DEADLINE:-unset} margin=${JOB_CHILD_MARGIN:-unset} started=$(date +%s)" >> "$JOB_DIR/fake-marker"
 # flags: the words before --settings, as the runner's pane shell split them (Jev's pick, phase 6)
 echo "flags=${flags[*]}" >> "$JOB_DIR/fake-marker"
 u="$JOB_DIR/fake-usage-$JOB_CHILD"; [ -e "$u" ] || u="$JOB_DIR/fake-usage"
@@ -77,6 +81,13 @@ case "$mode" in
     if [ "$mode" = dirty-die ]; then echo x > "$w/died.txt"; echo "fake child $JOB_CHILD: API Error: fake death"; exit 3; fi
     echo x > "$w/killed.txt"; echo x > "$w/wip"; [ "$mode" = dirty-hang ] || echo x > "$w/odd"$'\n'"name.txt"
     exec sleep 600 ;;
+  deadline) w="$(dirname "$JOB_DIR")" i=0
+    while left=$(($(date -d "$JOB_CHILD_DEADLINE" +%s) - $(date +%s))); [ "$left" -ge "$JOB_CHILD_MARGIN" ]; do
+      i=$((i+1)); echo "$i" > "$w/round-$i.txt"; git -C "$w" add "round-$i.txt"
+      git -C "$w" -c user.name=t -c user.email=t@t commit -q -m "round $i"
+      printf -- '- fake child %s round %s committed\n' "$JOB_CHILD" "$i" >> "$cp"; sleep 1
+    done
+    echo "handed_back left=$left rounds=$i" >> "$JOB_DIR/fake-marker" ;;
   bg-step) nohup sleep 600 >/dev/null 2>&1 & echo "grandchild=$!" >> "$JOB_DIR/fake-marker"
     printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
   done) fin ;;

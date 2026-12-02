@@ -11,7 +11,7 @@
 # at once with only its refused line; no estimate or no usage record never refuses.
 source "$REPO/tests/lib.sh"
 use_fakes
-unset JOB_CHILD_TIMEOUT JOB_CAP_FACTOR JOB_MAX_CHILDREN JOB_BASE JOB_JEV JOB_JEV_MIN_CONF BLAST_OFF_ESTIMATE_FROM
+unset JOB_CHILD_TIMEOUT JOB_CHILD_MARGIN JOB_CAP_FACTOR JOB_MAX_CHILDREN JOB_BASE JOB_JEV JOB_JEV_MIN_CONF BLAST_OFF_ESTIMATE_FROM
 key=sk-or-test-xxx-not-a-key-60
 export CLAUDE_FLAGS="--model fake --effort low --foo bar" OPENROUTER_API_KEY="$key" GH_TOKEN=dummy-not-a-token
 export FAKE_JEV="$PWD/jev" FAKE_GH="$PWD/gh" BLAST_OFF_STATE_DIR="$PWD/state"
@@ -59,7 +59,7 @@ has '^model: opus · effort: xhigh$' p1.out
 has '^level: phase 2: deep under start \(jev, confidence 0\.87, threshold 0\.7; start passes OPENROUTER_API_KEY by name\)$' p1.out
 has '^cap: 9 \(soft: 3 Phase plan rows x JOB_CAP_FACTOR 3\)$' p1.out
 has '^child-count: none, a fresh job; first child 1; 9 left under cap 9$' p1.out
-has '^timeout: 7200 s per child$' p1.out
+has '^timeout: 7200 s per child; hand-back margin 1200 s$' p1.out
 has '^account: fake@example\.com \(max, Fake Org\)$' p1.out
 has '^GH_TOKEN: set$' p1.out
 has '^usage: 5h 12% 7d 50% \(usage-limits-s2\.json, [0-9]+ s old\)$' p1.out

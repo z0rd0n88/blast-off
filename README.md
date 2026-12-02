@@ -200,7 +200,8 @@ through the job's tmux server).
 | `OPENROUTER_API_KEY` | none | an `sk-or-` key | Jev's key; none or another kind keeps `CLAUDE_FLAGS`. Passed to the unit only when it is `sk-or-` and `JOB_JEV` is not `0`; never given to a child | `run`, `start`, `resume`, `preflight` |
 | `JOB_JEV` | on | `0`, or anything else for on | `0`: no Jev | `run`, `start`, `resume`, `preflight` |
 | `JOB_JEV_MIN_CONF` | `0.7` | 0 to 1, at most 3 decimals | A Jev pick below this confidence keeps `CLAUDE_FLAGS` | `run`, `preflight` |
-| `JOB_CHILD_TIMEOUT` | `7200` | count | Seconds a child may run before it is stopped and the next child starts; the runner names any uncommitted paths it left in `checkpoint.md` | `run`, `preflight` |
+| `JOB_CHILD_TIMEOUT` | `7200` | count | Seconds a child may run before it is stopped and the next child starts; the child gets its kill time as `JOB_CHILD_DEADLINE` (UTC), and the runner names any uncommitted paths it left in `checkpoint.md` | `run`, `start`, `preflight` |
+| `JOB_CHILD_MARGIN` | `1200` | count | Seconds before `JOB_CHILD_DEADLINE` at which a child checkpoints and hands back instead of starting a step (brief §9 step 5); the runner only passes it on | `run`, `start`, `preflight` |
 | `JOB_CAP_FACTOR` | `3` | count | Soft cap = Phase plan rows times this | `run`, `preflight` |
 | `JOB_MAX_CHILDREN` | unset | count | With Phase plan rows: the soft cap instead; with none: the hard cap (default 12) | `run`, `preflight` |
 | `JOB_USAGE_PAUSE` | `95` | count | Pause when a usage window is at or above this percent at a child's end | `run` |
@@ -369,8 +370,9 @@ a failure or a low confidence keeps `CLAUDE_FLAGS`. Each pick is a `run.log` lin
 
 Launch. Each child gets a dir `$XDG_RUNTIME_DIR/blast-off-<name>-child.XXXXXX` holding
 `settings.json` from `templates/settings.child.json`: a `Stop` hook that writes its JSON payload to
-`done.json` and a `StopFailure` hook that writes `failed.json`. A new window, with `JOB_DIR` and
-`JOB_CHILD` set, runs `systemd-run --user --scope ... claude <flags> --settings <dir>/settings.json
+`done.json` and a `StopFailure` hook that writes `failed.json`. A new window, with `JOB_DIR`,
+`JOB_CHILD`, `JOB_CHILD_DEADLINE` (the kill time in UTC, launch plus `JOB_CHILD_TIMEOUT`) and
+`JOB_CHILD_MARGIN` set, runs `systemd-run --user --scope ... claude <flags> --settings <dir>/settings.json
 '<prompt>'` and then writes claude's exit status to `<dir>/exit`. The prompt is fixed: continue the
 job, read `checkpoint.md`, then `brief.md`, then follow the brief's Child protocol, working from the
 workdir.

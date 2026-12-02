@@ -56,7 +56,7 @@ grep -q '^## .*Child protocol' "$b" || fail "brief has no Child protocol section
 for s in \
   'wiring file' 'test dir' 'build file' 'every file a gate or CI check reads' 'May widen to' \
   'confirmed as its own question' \
-  'step boundary' 'never on an estimate' \
+  'step boundary' 'never on an estimate' 'JOB_CHILD_DEADLINE' 'JOB_CHILD_MARGIN' 'Every review round ends with a commit' \
   'at most 3 rounds' 'LOW findings are recorded, never fixed in the loop' 'at most 3 reviewers' \
   'lenses change every round' 'nothing above LOW closes the phase' 'doubt pass' 'mutation probe' \
   'no Edit, no Write, no process-starting Bash, no servers, no ports; read and grep only' \

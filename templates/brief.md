@@ -124,7 +124,9 @@ Every session in this job follows this, in order:
    duplicate PR is recorded under "Open or blocked" before any code, named the way the checkpoint's
    rules comment says for a PR this job does not own.
 3. **Checkpoint as you go.** After every landed step, test run, review round and commit, update
-   `step:`, `updated:` and `Progress`. Decisions go to `decisions.tsv`, one row each with its source;
+   `step:`, `updated:` and `Progress`. Every review round ends with a commit of its fixes (when it
+   changed anything) and that checkpoint update, before the next round starts: a child stopped
+   mid-round then loses only that round. Decisions go to `decisions.tsv`, one row each with its source;
    ledgers, finding IDs and dispositions go to `phases/phase-<n>.md`. Keep the checkpoint under 150
    lines: counts, pointers, and only items that block a later phase (the runner warns in run.log
    past 150).
@@ -151,8 +153,12 @@ Every session in this job follows this, in order:
    hand-backs and their reasons, clean or cap close), set `phase:` and `Next action`, end your turn.
 5. **Hand back at a step boundary, never on an estimate.** Boundaries: after the doubt pass, after
    each review round, after the gate. Hand back early only on a measurable signal (step 6's usage
-   stop, a tool's context warning): finish the step, checkpoint, set `Next action` to the exact
-   next step, record the reason in `Progress`, end your turn.
+   stop, a tool's context warning, the time left): finish the step, checkpoint, set `Next action`
+   to the exact next step, record the reason in `Progress`, end your turn. The time left: the
+   runner stops you at `JOB_CHILD_DEADLINE` (UTC). Before starting each step, run
+   `echo $(( $(date -d "$JOB_CHILD_DEADLINE" +%s) - $(date +%s) ))`; when it prints less than
+   `JOB_CHILD_MARGIN` (`echo "$JOB_CHILD_MARGIN"`, seconds), do not start the step: checkpoint and
+   hand back as above.
 6. **Usage limits.** Obey `usage-checkpoint` (the hook in `~/.claude/hooks`); its message names a
    window and its percent. Below the runner's pause percent (`echo "${JOB_USAGE_PAUSE:-95}"`), save a
    checkpoint and continue: ending the turn there only launches another child. At or above it, write

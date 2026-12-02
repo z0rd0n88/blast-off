@@ -41,15 +41,20 @@ child_stop_all() {
 # ends in a tmux-spawn
 # scope the runner cannot name). CHILD_WIN is the pane id (%N): an index target (session:1.0) of a
 # closed window resolves to another window on tmux 3.4 and would hide the death (D2-1).
+# JOB_CHILD_DEADLINE, the kill time (launch + TIMEOUT, UTC; child_wait's clock starts after it, so the
+# kill never comes earlier), and JOB_CHILD_MARGIN go to the child, whose brief hands back before a step
+# once fewer than JOB_CHILD_MARGIN seconds are left (issue #57).
 child_launch() {
-  local n="$1" q
+  local n="$1" q dl
   CHILD_DIR="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/$UNIT-child.XXXXXX")"
   sed "s|@DIR@|$CHILD_DIR|g" "$BLAST_OFF_HOME/templates/settings.child.json" > "$CHILD_DIR/settings.json"
   q="'$(printf '%s' "$PROMPT" | sed "s/'/'\\\\''/g")'"
   CHILD_SCOPE="$UNIT-child-$n.scope"
+  dl="$(date -u -d "@$(($(date +%s) + TIMEOUT))" +%FT%TZ)"
   CHILD_WIN=$(tmux -L "$UNIT" new-window -dP -F '#{pane_id}' -t "$SESSION" -c "$WORKDIR" -e JOB_DIR="$JOB" -e JOB_CHILD="$n" \
+    -e JOB_CHILD_DEADLINE="$dl" -e JOB_CHILD_MARGIN="${JOB_CHILD_MARGIN:-$CHILD_MARGIN_DEFAULT}" \
     "systemd-run --user --scope --quiet --collect --slice=blast-off.slice --unit=$CHILD_SCOPE claude $CHILD_FLAGS --settings $CHILD_DIR/settings.json $q; rc=\$?; echo \$rc > $CHILD_DIR/exit; exit \$rc")
-  log "child $n launched  window=$CHILD_WIN  (watch: tmux -L $UNIT attach -t $SESSION)"
+  log "child $n launched  window=$CHILD_WIN  deadline=$dl  (watch: tmux -L $UNIT attach -t $SESSION)"
 }
 
 # Wait for the child: 0 when its Stop hook wrote done.json, 1 past TIMEOUT seconds, 2 when it exited

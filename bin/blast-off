@@ -20,7 +20,9 @@
 #        blast-off receipt <job-dir> <phase> [workdir]  last GATE: line of gate-logs/phase-<phase>.log + HEAD -> phase-<phase>.json
 #        blast-off ci-wait <job-dir> <pr> [workdir]  watch each CI run of the PR head; conclusions -> gate-logs/ci-pr-<pr>.json
 #  env:  CLAUDE_FLAGS (required)   --model, --effort and any other flags for every child
-#        JOB_CHILD_TIMEOUT=7200    seconds one child may run before it is killed and replaced
+#        JOB_CHILD_TIMEOUT=7200    seconds one child may run before it is killed and replaced; each child gets
+#                                  its kill time as JOB_CHILD_DEADLINE (UTC, launch + this)
+#        JOB_CHILD_MARGIN=1200     seconds before JOB_CHILD_DEADLINE at which a child hands back instead of starting a step
 #        JOB_CAP_FACTOR=3          soft cap = Phase plan rows in checkpoint.md times this
 #        JOB_MAX_CHILDREN          overrides the soft cap; with no Phase plan row it reads, the hard cap (default 12)
 #        JOB_SESSION=job-<name>    tmux session on the job's own server, tmux -L blast-off-<name>

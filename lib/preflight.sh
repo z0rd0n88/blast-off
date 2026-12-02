@@ -40,7 +40,7 @@ preflight_run() {
   else
     echo "child-count: $COUNT_ERR"; probs+=("$COUNT_ERR")
   fi
-  echo "timeout: ${JOB_CHILD_TIMEOUT:-7200} s per child"
+  echo "timeout: ${JOB_CHILD_TIMEOUT:-$CHILD_TIMEOUT_DEFAULT} s per child; hand-back margin ${JOB_CHILD_MARGIN:-$CHILD_MARGIN_DEFAULT} s"
   pf_account
   echo "GH_TOKEN: $([ -n "${GH_TOKEN:-}" ] && echo set || echo 'unset (start refuses)')"
   pf_usage
