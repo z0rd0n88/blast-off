@@ -8,6 +8,7 @@
 source "$REPO/tests/lib.sh"
 use_fakes
 export CLAUDE_FLAGS="--model fake --effort low" GH_TOKEN=dummy-not-a-token JOB_CHILD_TIMEOUT=4
+unset JOB_CHILD_MARGIN # the margin warning below names the default; a margin set outside (a child window) would change it
 bo="$REPO/bin/blast-off"
 repo() { # repo: make the job's workdir a git repo with one commit; the job dir stays untracked
   local w; w="$(dirname "$JOB")"

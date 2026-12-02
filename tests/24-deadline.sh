@@ -39,7 +39,13 @@ done
 [ -z "$(git -C "$w" status --porcelain -- 'round-*')" ] || fail "uncommitted round work: $(git -C "$w" status --porcelain)"
 grep -q 'child 2 launched' "$log" || fail "no child after the hand-back: $(cat "$log")"
 [ "$(clock 2 margin)" = 6 ] || fail "child 2 margin '$(clock 2 margin)', want 6"
-[ "$(date -d "$(clock 2 deadline)" +%s)" -gt "$(clock 2 started)" ] || fail "child 2's deadline is not ahead of its start (child 1's?): $(cat "$JOB/fake-marker")"
+# child 2's own deadline: launch 2 + 12 s. Child 1's would be about 4 s past child 2's start, so a deadline set
+# once for the run (not per window) fails here.
+dl2="$(clock 2 deadline)"
+[ "$dl2" != "$dl" ] || fail "child 2 got child 1's deadline $dl: $(cat "$JOB/fake-marker")"
+d=$(($(date -d "$dl2" +%s) - $(clock 2 started)))
+[ "$d" -ge 7 ] && [ "$d" -le 12 ] || fail "child 2's deadline is $d s after its start, want launch + 12 s (7 to 12): $(cat "$JOB/fake-marker")"
+grep -q "child 2 launched  window=%[0-9]*  deadline=$dl2  (watch: " "$log" || fail "child 2 launch line lacks deadline=$dl2: $(cat "$log")"
 
 # defaults: JOB_CHILD_TIMEOUT 7200 and JOB_CHILD_MARGIN 1200 reach the child
 new_job def 'done'
