@@ -12,8 +12,8 @@ it is new). Newest day first. Dates are git author dates as recorded, all at UTC
 - A child the runner ended (timeout kill, API error, death) no longer stops the job on the
   uncommitted paths it left: the runner names them in checkpoint.md (a Next action line and a
   Progress line, each path in backticks) and launches the next child. A child that ended its own
-  turn with unnamed paths, more than 50 paths, or a name holding a control character still exit 7
-  (#55).
+  turn with unnamed paths, more than 50 paths, a name holding a control character, or a killed
+  child that had set `done` or `blocked` still exit 7 (#55).
 
 ## 2026-11-19
 
