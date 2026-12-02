@@ -19,6 +19,13 @@ it is new). Newest day first. Dates are git author dates as recorded, all at UTC
   through `msmtp` to `BLAST_OFF_NOTIFY_EMAIL` when set (README "Exit email": Gmail app password in a
   chmod 600 `~/.msmtprc`, never in a repo). `BLAST_OFF_EXIT_HOOK` starts another tool on each exit
   in its own unit; `BLAST_OFF_NOTIFY_AGENT=1` adds a second, agent-written email (off by default) (#56).
+- Docs: the skill's run mode says what to do when the owner says not to ask: decide the Target set
+  and the rest, mark them in brief §2 as recommendations and list them at hand-over (#58). README and
+  skill now give one start rule: a session runs `start` only when the owner asks and an allow rule
+  matches; "run unattended" is neither (#59). Every time written into brief.md or checkpoint.md
+  comes from `date -u +%FT%TZ` (#61).
+- `blast-off preflight` lists other running jobs of the same repo (`sibling jobs in this repo`), and
+  the README has a "Two jobs in one repo" section (#60).
 
 ## 2026-11-19
 
