@@ -27,6 +27,8 @@ notify_code() {
 # notify_clean <text>: child-written text made safe for a mail header and a run.log line: control characters to
 # spaces, at most 200 characters.
 notify_clean() { local s="${1//[[:cntrl:]]/ }"; printf '%s' "${s:0:200}"; }
+# notify_first <output>: `: <its first line, cleaned>`, or nothing for no output; the tail of a "<tool> exited <rc>" line.
+notify_first() { [ -z "$1" ] || printf ': %s' "$(notify_clean "${1%%$'\n'*}")"; }
 
 # notify_text: NOTIFY_SUBJECT and NOTIFY_BODY (one line) from the exit and checkpoint.md's status, phase and step lines.
 notify_text() {
@@ -52,7 +54,7 @@ notify_mail() {
   err="$(printf 'To: %s\nSubject: %s\nDate: %s\n\n%s\n' "$a" "$1" "$(date -R)" "$2" |
     timeout 25 msmtp -- "$a" 2>&1 >/dev/null)" || rc=$?
   if [ "$rc" != 0 ]; then
-    NOTIFY_WHY="mail not sent: msmtp exited $rc$([ -z "$err" ] || echo ": $(notify_clean "${err%%$'\n'*}")")"; return 1
+    NOTIFY_WHY="mail not sent: msmtp exited $rc$(notify_first "$err")"; return 1
   fi
   NOTIFY_WHY=mailed
 }
@@ -73,7 +75,7 @@ notify_hook() {
   if [ "$rc" = 0 ]; then
     log "exit hook: started $UNIT-exit-hook: $(notify_clean "$p") $JOB $NOTIFY_NUM"
   else
-    log "exit hook: not started: systemd-run exited $rc$([ -z "$err" ] || echo ": $(notify_clean "${err%%$'\n'*}")")"
+    log "exit hook: not started: systemd-run exited $rc$(notify_first "$err")"
   fi
 }
 
@@ -88,7 +90,7 @@ notify_agent() {
     --working-directory="$WORKDIR" --setenv=PATH --setenv=CLAUDE_FLAGS --setenv=BLAST_OFF_NOTIFY_EMAIL \
     "$BLAST_OFF_HOME/bin/blast-off" notify "$JOB" --agent "$NOTIFY_CODE" 2>&1)" || rc=$?
   if [ "$rc" = 0 ]; then log "agent email: started $UNIT-notify-agent"
-  else log "agent email: not started: systemd-run exited $rc$([ -z "$err" ] || echo ": $(notify_clean "${err%%$'\n'*}")")"; fi
+  else log "agent email: not started: systemd-run exited $rc$(notify_first "$err")"; fi
 }
 
 # notify_agent_run <code>: `notify <job-dir> --agent <code>`, in the agent's unit. A headless claude with no tools
@@ -103,7 +105,7 @@ notify_agent_run() {
            echo "--- run.log"; tail -n 80 "$LOG" 2>/dev/null; echo "--- checkpoint.md"; head -c 20000 "$JOB/checkpoint.md" 2>/dev/null
          } | timeout 300 claude -p ${CLAUDE_FLAGS:-} --tools "" 2>&1)" || rc=$?
   if [ "$rc" != 0 ] || [ -z "$out" ]; then
-    log "agent email: not sent: claude exited $rc$([ -z "$out" ] || echo ": $(notify_clean "${out%%$'\n'*}")")"; return 0
+    log "agent email: not sent: claude exited $rc$(notify_first "$out")"; return 0
   fi
   notify_mail "blast-off $NAME exited $code: what happened" "${out:0:8000}" || true
   log "agent email: $NOTIFY_WHY"
