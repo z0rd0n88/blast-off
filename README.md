@@ -332,14 +332,17 @@ Stop hook writes <child dir>/done.json; the runner stops the scope, checks, laun
 `install` writes `systemd/blast-off@.service` to `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` with
 `@BLAST_OFF@` replaced by this checkout's `bin/blast-off`, copies `blast-off.slice` beside it and
 runs `systemctl --user daemon-reload`. The template's `[Service]` lines are `Type=exec`,
-`ExecStart=<bin/blast-off> run %f`, `Slice=blast-off.slice`, `KillMode=control-group`,
+`ExecStart=<bin/blast-off> run %f`, `ExecStopPost=-<bin/blast-off> notify %f` (the
+[exit email](#exit-email), after every exit; `-`: its failure never fails the unit), `Slice=blast-off.slice`, `KillMode=control-group`,
 `ManagedOOMPreference=avoid` and `TimeoutStopSec=60`; it has no `Restart=` and no `[Install]`. Its
 instance name is the path-escaped job dir, which `%f` turns back into the absolute path.
 
 `start` and `resume` never start the template. They run `systemd-run --user --collect
 --unit=blast-off-<name> --working-directory=<workdir>`, a `--setenv=NAME` with no value for each
 name [Check, then start](#check-then-start) lists (systemd-run copies the value from its own
-environment), and a `-p` for each `[Service]` line of the template except `ExecStart`, then
+environment), and a `-p` for each `[Service]` line of the template except `ExecStart` (`ExecStopPost`
+is written out with the real paths in double quotes, and left out with a warning when a path holds a
+quote, backslash, `$`, `%` or control character), then
 `<bin/blast-off> run <job-dir>`. Each child runs in `blast-off-<name>-child-<n>.scope`, made by
 `systemd-run --user --scope --slice=blast-off.slice`. Scopes sit outside the runner's cgroup, so the
 runner and `stop` stop them by name: `stop` runs `systemctl --user stop` on the runner unit,
