@@ -47,7 +47,8 @@
 #        BLAST_OFF_EXIT_HOOK       an executable notify starts, never waits on, as <hook> <job-dir> <exit-code>
 #                                  in its own unit <unit>-exit-hook (a signal's exit is 128+n)
 #        BLAST_OFF_NOTIFY_AGENT    1: after the plain mail, notify starts `notify <job-dir> --agent <code>` in its own
-#                                  unit <unit>-notify-agent: claude -p (no tools, CLAUDE_FLAGS) mails what happened
+#                                  unit <unit>.notify-agent-<epoch>: claude -p (no tools, CLAUDE_FLAGS) mails what happened;
+#                                  not after exit 8 (usage limit)
 #        JOB_BASE=main             preflight's behind count: git rev-list --count HEAD..origin/<JOB_BASE>
 #        BLAST_OFF_ESTIMATE_FROM   preflight's usage estimate from that checkpoint.md's phase rows (default: this job's)
 # Exit:  0 done · 1 usage, dependency or runner error · 3 blocked (needs the owner) · 4 hard child cap reached

@@ -152,7 +152,9 @@ or a failed send, no email goes out and the line says why; the job never fails o
 exit hook below still runs. `blast-off notify <job-dir>` also works by hand.
 Other tools (a log watcher, for example) can run on every exit too: point `BLAST_OFF_EXIT_HOOK` at
 an executable and `notify` starts it as `<hook> <job-dir> <exit-code>` in its own unit after the email
-step (see the [Options guide](#options-guide)). With `BLAST_OFF_NOTIFY_AGENT=1` a second email follows,
+step (see the [Options guide](#options-guide)). On a reboot or shutdown the email still goes out,
+but systemd starts no new unit then, so neither the hook nor the agent email below runs (the line
+says why); a tool that must not miss an exit should also check its jobs when the machine starts. With `BLAST_OFF_NOTIFY_AGENT=1` a second email follows,
 written by a short `claude -p` run that reads `run.log` and `checkpoint.md` and says what failed and
 what to do next; it is off by default because it spends tokens.
 
@@ -261,8 +263,8 @@ through the job's tmux server).
 | `BLAST_OFF_CI_HEAD` | `60` | seconds | How long the runner's `gh pr view` of a PR head may take at `done`; past it the CI is unread (exit 10) | `run` |
 | `BLAST_OFF_WAIT_POLL` | `5` | 0.1 to 3600, at most 3 decimals | Seconds between `wait`'s reads | `wait` |
 | `BLAST_OFF_NOTIFY_EMAIL` | none | one address | Where `notify` mails the exit notice through `msmtp`; unset, the notice is a `run.log` line only. Never commit it | `notify` |
-| `BLAST_OFF_EXIT_HOOK` | none | an executable (path, or name on `PATH`) | After the email step `notify` starts it as `<hook> <job-dir> <exit-code>` in its own transient unit `blast-off-<name>-exit-hook`, so the runner unit's stop does not kill it, and never waits on it. The code is a number (128 plus n for signal n); with no known code it is not started. One `run.log` line either way | `notify` |
-| `BLAST_OFF_NOTIFY_AGENT` | unset (off) | `1` | After the plain email was sent, `notify` starts `notify <job-dir> --agent <code>` in its own transient unit `blast-off-<name>-notify-agent`: a headless `claude -p` with `CLAUDE_FLAGS` and no tools reads the exit, the last 80 `run.log` lines and `checkpoint.md` and writes what happened and the next step, which is mailed as a second email. The plain email never waits on it; a failed start or `claude` run is one `run.log` line. It spends tokens | `notify` |
+| `BLAST_OFF_EXIT_HOOK` | none | an executable (path, or name on `PATH`) | After the email step `notify` starts it as `<hook> <job-dir> <exit-code>` in its own transient unit `blast-off-<name>-exit-hook`, so the runner unit's stop does not kill it, and never waits on it. The code is a number (128 plus n for signal n); with no known code it is not started. The hook should return soon (start its own long work in the background): while the last exit's hook still runs, the unit name is taken and the next one is not started. One `run.log` line either way | `notify` |
+| `BLAST_OFF_NOTIFY_AGENT` | unset (off) | `1` | After the plain email was sent, `notify` starts `notify <job-dir> --agent <code>` in its own transient unit `blast-off-<name>.notify-agent-<epoch>` (one per exit), never after exit 8 (a usage limit: the window is spent): a headless `claude -p` with `CLAUDE_FLAGS` and no tools reads the exit, the last 80 `run.log` lines and `checkpoint.md` and writes what happened and the next step, which is mailed as a second email. The plain email never waits on it; a failed start or `claude` run is one `run.log` line. It spends tokens | `notify` |
 | `PATH` | | | Must hold `claude`, `tmux`, `python3`, `jq`, `systemd-run`, `systemctl`, `git`, `realpath` (and `gh` for `preflight`); children get this checkout's `bin/` first | `run`, `start`, `preflight` |
 | `XDG_CONFIG_HOME` | `~/.config` | a directory | `install` writes to its `systemd/user` | `install` |
 | `XDG_RUNTIME_DIR` | `/tmp` | a directory | Holds the runner's lock, each child's settings dir and temp files | `run`, `preflight` |

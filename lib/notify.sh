@@ -81,17 +81,22 @@ notify_hook() {
   fi
 }
 
-# notify_agent: the second, agent-written email (owner D5): off unless BLAST_OFF_NOTIFY_AGENT=1, and only after the
-# plain mail went out. It starts `notify <job-dir> --agent <code>` in its own transient unit, so the runner unit's
-# stop does not kill it and the plain mail never waits on it. A failed start is one line, and that is all.
+# notify_agent: the second, agent-written email (issue 56): off unless BLAST_OFF_NOTIFY_AGENT=1, and only after the
+# plain mail went out, and never after a usage-limit exit (8: the window is spent, and the resume needs what is left).
+# It starts `notify <job-dir> --agent <code>` in its own transient unit, so the runner unit's stop does not kill it and
+# the plain mail never waits on it; the unit is named per exit, <unit>.notify-agent-<epoch>, so an agent still running
+# from the last exit never refuses this one, and with `.` so it never takes another job's runner name. A failed start
+# is one line, and that is all.
 notify_agent() {
-  local err rc=0
+  local err rc=0 u
   [ "${BLAST_OFF_NOTIFY_AGENT:-}" = 1 ] || return 0
   [ "$NOTIFY_WHY" = mailed ] || { log "agent email: not started: $NOTIFY_WHY"; return 0; }
-  err="$(timeout 10 systemd-run --user --collect --quiet --unit="$UNIT-notify-agent" --slice=blast-off.slice \
+  [ "$NOTIFY_NUM" != 8 ] || { log "agent email: not started: exit 8 is a usage limit"; return 0; }
+  u="$UNIT.notify-agent-$(date +%s)"
+  err="$(timeout 10 systemd-run --user --collect --quiet --unit="$u" --slice=blast-off.slice \
     --working-directory="$WORKDIR" --setenv=PATH --setenv=CLAUDE_FLAGS --setenv=BLAST_OFF_NOTIFY_EMAIL \
     "$BLAST_OFF_HOME/bin/blast-off" notify "$JOB" --agent "$NOTIFY_CODE" 2>&1)" || rc=$?
-  if [ "$rc" = 0 ]; then log "agent email: started $UNIT-notify-agent"
+  if [ "$rc" = 0 ]; then log "agent email: started $u"
   else log "agent email: not started: systemd-run exited $rc$(notify_first "$err")"; fi
 }
 
