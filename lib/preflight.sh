@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # preflight.sh: `blast-off preflight <job-dir> [workdir]`. One `name: value` line per thing a launch
-# would use or meet (F2, F9, F10, K8, D1-7, Q2, P3Q3), then `preflight: ok` (exit 0) or
+# would use or meet (F2, F9, F10, K8, D1-7, Q2, P3Q3, #60), then `preflight: ok` (exit 0) or
 # `preflight: refused: <why>` (exit 1): brief.md missing, CLAUDE_FLAGS empty, a runtime dependency or gh
 # missing, a garbled child-count, or a usage estimate over what is left of the seven_day window; a bad
 # JOB_* count refuses before any other line. It writes nothing to the job dir:
@@ -49,6 +49,7 @@ preflight_run() {
   pf_slice
   echo "scope stop timeout: $(systemctl --user show -p DefaultTimeoutStopUSec --value 2>/dev/null || echo unknown) (user manager default: a child scope that ignores TERM is killed after it; owner question Q2)"
   pf_prs
+  pf_siblings
   pf_behind
   if [ "${#probs[@]}" -eq 0 ]; then echo "preflight: ok"; return 0; fi
   local j; printf -v j '%s; ' "${probs[@]}"; echo "preflight: refused: ${j%; }"; exit 1
@@ -136,6 +137,30 @@ pf_prs() {
   done < <(jq -r '.[] | [.number, .headRefName, (.title | gsub("[\t\n]"; " ")), ([.files[]?.path] | join("\u001e"))] | @tsv' <<< "$prs" 2>/dev/null)
   echo "open PRs on the target set: $n$note"
   [ "$n" -eq 0 ] || printf '%s\n' "${lines[@]}"
+}
+
+# #60: other active blast-off-*.service units whose WorkingDirectory shares this workdir's git common
+# dir: jobs in other worktrees of this repo. Each prints `<unit>: <workdir>`. Information only, never a refusal.
+pf_siblings() {
+  local mine units u wd lines=()
+  if ! mine="$(pf_common "$WORKDIR")"; then echo "sibling jobs in this repo: none checked (workdir not in git)"; return 0; fi
+  if ! units="$(systemctl --user list-units --type=service --state=active --plain --no-legend 'blast-off-*.service' 2>&1)"; then
+    echo "sibling jobs in this repo: unavailable (systemctl --user list-units failed: $(head -c 200 <<< "$units" | tr '\n' ' ' | sed 's/ *$//'))"; return 0
+  fi
+  while read -r u _; do
+    [ -n "$u" ] && [ "$u" != "$UNIT.service" ] || continue
+    wd="$(systemctl --user show "$u" -p WorkingDirectory --value 2>/dev/null)" || continue
+    [ -n "$wd" ] && [ "$(pf_common "$wd")" = "$mine" ] || continue  # git -C '' would read the cwd
+    lines+=("  $u: $wd")
+  done <<< "$units"
+  echo "sibling jobs in this repo: ${#lines[@]}"
+  [ "${#lines[@]}" -eq 0 ] || printf '%s\n' "${lines[@]}"
+}
+
+# pf_common <dir>: the physical path of the git common dir <dir> is in (shared by all worktrees of a repo).
+pf_common() {
+  local c; c="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" || return 1
+  (cd "$1" && cd "$c" && pwd -P)
 }
 
 # F9: commits on origin/<JOB_BASE, default main> that HEAD lacks, after fetching that one branch.

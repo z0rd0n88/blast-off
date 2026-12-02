@@ -60,7 +60,7 @@ directory's `AGENTS.md`/`CLAUDE.md` and hooks on every turn.
 
 ```bash
 export GH_TOKEN CLAUDE_FLAGS="--model opus --effort high"   # plus any flags the owner allows
-blast-off preflight <worktree>/.big-next-job   # prints flags, model level, cap, child count, timeout, account, usage, estimate, open PRs, behind count
+blast-off preflight <worktree>/.big-next-job   # prints flags, model level, cap, child count, timeout, account, usage, estimate, open PRs, sibling jobs, behind count
 blast-off start <worktree>/.big-next-job       # transient unit blast-off-<name>.service in blast-off.slice
 ```
 
