@@ -119,3 +119,8 @@ for s in 'sibling jobs in this repo' 'names the other job' 'split by hunk' 'floc
   [[ $two == *"$s"* ]] || fail "README's Two jobs in one repo does not say '$s'"
 done
 [[ $K == *'Other jobs in this repo'*'Two jobs in one repo'* ]] || fail "SKILL.md step 1 does not point at other jobs in the repo"
+# #61: every time in brief.md or checkpoint.md comes from the clock, read in the same turn
+s='Every time you write into `brief.md` or `checkpoint.md` comes from `date -u +%FT%TZ` run in the same turn'
+[[ $K == *"$s"* ]] || fail "SKILL.md step 5 does not say '$s'"
+grep -qx 'updated: <UTC time: run `date -u +%FT%TZ` in the same turn, never guess> by child <n>' "$REPO/templates/checkpoint.md" ||
+  fail "templates/checkpoint.md's updated: line does not name date -u +%FT%TZ"

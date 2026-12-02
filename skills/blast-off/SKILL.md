@@ -62,6 +62,8 @@ recommend starting a new session in the target repo; go on here only if the owne
    `templates/brief.md` (§9 Child protocol verbatim; the confirmed Target set in §4). From
    `templates/checkpoint.md`: `status: running`, `phase: 0 of N`, one Phase plan row per phase keyed
    `0`, `1`, `2`..., each from the left margin, the first `Next action`, and its HTML comment kept.
+   Every time you write into `brief.md` or `checkpoint.md` comes from `date -u +%FT%TZ` run in the same
+   turn; never a guessed or estimated time.
 6. **Preflight**: `CLAUDE_FLAGS='<owner flags>' blast-off preflight <job-dir>`. Fix what a
    `preflight: refused` line names before going on; a usage estimate over what the 7-day window has
    left is the owner's call: report it and stop.
