@@ -31,7 +31,7 @@ startblock="$(awk '/^ *```/ {if (f && b ~ /blast-off start <job-dir>/) print b; 
 # --- README: every subcommand, every exit code the CLI prints, the big-next-job note ---
 readme="$REPO/README.md"
 [[ -f $readme ]] || fail "missing README.md"
-for c in run start status stop logs resume wait install preflight receipt ci-wait; do
+for c in run start status stop logs resume wait install preflight receipt ci-wait notify; do
   grep -qE "blast-off $c( |\`|$)" "$readme" || fail "README does not show 'blast-off $c'"
 done
 # Phase 10: a Technical details section, and an options guide row (first cell) for every verb the CLI's case dispatches

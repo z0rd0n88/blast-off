@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fake msmtp for scenarios; never sends mail. Appends each message it gets on stdin to ./fake-mail (the
+# caller's cwd: the unit's WorkingDirectory under systemd), after a `==== to: <args>` line. With
+# ./fake-msmtp-fail present it prints msmtp's error for a missing config and exits 78, sending nothing.
+set -euo pipefail
+if [ -e fake-msmtp-fail ]; then
+  echo "msmtp: no configuration file available" >&2; exit 78
+fi
+{ echo "==== to: $*"; cat; } >> fake-mail

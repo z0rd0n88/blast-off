@@ -140,6 +140,42 @@ of blast-off) writes; with no such hook there is no record and only the rate-lim
 <time>` and exits 8; a transient timer `blast-off-<name>.resume.timer` runs `blast-off resume` 60 s after
 the reset. The timer lives on tmpfs: after a reboot `status` prints the `resume` line to run by hand.
 
+## Exit email
+
+Every time the runner exits, for any reason (done, blocked, a pause, a stop, a crash), the unit runs
+`blast-off notify <job-dir>`. It writes one `run.log` line like
+`notify: <name> runner exited 7 at <utc>. Last checkpoint: status: ...; phase: ...; step: ... · mailed`
+and, when `BLAST_OFF_NOTIFY_EMAIL` is set, sends the same text by email with the subject
+`blast-off <name> exited <code>`. A runner killed by a signal reads as 128 plus the signal's number,
+for example `137 (SIGKILL)`. With no address, no `msmtp`, or a failed send, the line says why and
+nothing else happens: the job never fails over email. `blast-off notify <job-dir>` also works by hand.
+
+Setting up mail (once, by you; blast-off never asks for or stores the password):
+
+1. Install `msmtp` (`sudo apt install msmtp`).
+2. In your Google account, turn on 2-Step Verification and create an app password
+   (Security, App passwords). Use it only here.
+3. Write `~/.msmtprc` and make it readable by you alone (`chmod 600 ~/.msmtprc`). Never put it, the
+   password or your address in a repo:
+
+   ```text
+   defaults
+   auth on
+   tls on
+   tls_trust_file /etc/ssl/certs/ca-certificates.crt
+   account gmail
+   host smtp.gmail.com
+   port 587
+   from you@gmail.com
+   user you@gmail.com
+   password <the app password>
+   account default : gmail
+   ```
+
+4. Test it: `printf 'Subject: test\n\nhi\n' | msmtp you@gmail.com`.
+5. Set `BLAST_OFF_NOTIFY_EMAIL=you@gmail.com` in the shell you run `blast-off start` from; `start`
+   passes it to the unit by name.
+
 ## Closing a phase: receipts and CI
 
 A child closes a phase in this order: commit; save the gate output to
@@ -185,6 +221,7 @@ directory, or when the workdir's name is not letters, digits, `-` or `_`; an unk
 | `preflight <job-dir> [workdir]` | Prints what a start would use and meet; writes nothing to the job dir (`behind` runs `git fetch origin <JOB_BASE>`) | 0 `preflight: ok`; 1 `preflight: refused: <why>` |
 | `receipt <job-dir> <phase> [workdir]` | `gate-logs/phase-<phase>.json` from the last line of `gate-logs/phase-<phase>.log` and `HEAD`; refused while the tree has uncommitted paths outside the job dir | 0 PASS; 1 FAIL or refused |
 | `ci-wait <job-dir> <pr> [workdir]` | Watches each CI run of the PR's head, records the runs and a verdict in `gate-logs/ci-pr-<pr>.json` | 0 green; 10 red, unfinished or no runs; 1 a bad PR number or a failed `gh pr view`, `gh run list` or `gh run view` |
+| `notify <job-dir>` | The runner unit's `ExecStopPost=`: one `run.log` line with the runner's exit and the checkpoint's status, phase and step lines, mailed to `BLAST_OFF_NOTIFY_EMAIL` through `msmtp` when set ([Exit email](#exit-email)); by hand it reads the exit from `runner-end` or says `unknown` | 0, whatever happens |
 | `--help`, `-h` or no command | Prints the header of `bin/blast-off` | 0 |
 
 Environment. A count is a whole number of at most 9 digits with no leading zero; `run`, `start`,
@@ -217,6 +254,7 @@ through the job's tmux server).
 | `BLAST_OFF_CI_WATCH` | `3600` | seconds | How long `ci-wait` watches one run; past it the run is recorded as it stands | `ci-wait` |
 | `BLAST_OFF_CI_HEAD` | `60` | seconds | How long the runner's `gh pr view` of a PR head may take at `done`; past it the CI is unread (exit 10) | `run` |
 | `BLAST_OFF_WAIT_POLL` | `5` | 0.1 to 3600, at most 3 decimals | Seconds between `wait`'s reads | `wait` |
+| `BLAST_OFF_NOTIFY_EMAIL` | none | one address | Where `notify` mails the exit notice through `msmtp`; unset, the notice is a `run.log` line only. Never commit it | `notify` |
 | `PATH` | | | Must hold `claude`, `tmux`, `python3`, `jq`, `systemd-run`, `systemctl`, `git`, `realpath` (and `gh` for `preflight`); children get this checkout's `bin/` first | `run`, `start`, `preflight` |
 | `XDG_CONFIG_HOME` | `~/.config` | a directory | `install` writes to its `systemd/user` | `install` |
 | `XDG_RUNTIME_DIR` | `/tmp` | a directory | Holds the runner's lock, each child's settings dir and temp files | `run`, `preflight` |
