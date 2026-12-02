@@ -97,3 +97,10 @@ for d in "${GUIDE_DIRECTIVES[@]}"; do
   [[ ${verified,,} =~ ^\ *(yes|partly|n/a|not\ verified)(:|\ *$) ]] \
     || fail "deviations row for $d= verified cell is not yes, partly, n/a or not verified: $line"
 done
+# #59, owner decision D6: README and SKILL.md give one start rule; "run unattended" starts nothing
+for s in 'only when the owner asks' 'has added an allow rule' 'With no matching rule' \
+  'is neither an allow rule nor a request to start'; do
+  [[ $R == *"$s"* ]] || fail "README does not say '$s'"
+  [[ $K == *"$s"* ]] || fail "SKILL.md does not say '$s'"
+done
+[[ $R != *'with no rule the classifier decides'* ]] || fail "README still lets a session try start with no allow rule"

@@ -85,15 +85,17 @@ A hand-started template instance (`systemctl --user start blast-off@<escaped job
 only the user manager's environment, which has no `CLAUDE_FLAGS` and no `claude` on `PATH`, so it
 exits 1. Use `blast-off start`.
 
-**Permission rule.** A Claude session that hands over a job runs nothing: the owner runs the start
-line. For a session that should run it, the owner adds an allow rule for that command text to
-`permissions.allow` in the project's `.claude/settings.json`: `"Bash(blast-off start:*)"`. The rule
+**Permission rule.** The owner runs the start line. A Claude session runs it only when the owner asks
+it to and has added an allow rule for that command text to `permissions.allow` in the project's
+`.claude/settings.json`: `"Bash(blast-off start:*)"`. With no matching rule the session does not try it, in any
+form (a wrapper script too): it hands the line over. "Run unattended" or "don't ask me" from the
+owner is neither an allow rule nor a request to start. The rule
 matches the command as written, so `/abs/path/bin/blast-off start ...` needs its own rule
 (`"Bash(/abs/path/bin/blast-off start:*)"`). It does not match past a leading `CLAUDE_FLAGS=...` (an
 allow rule stops at an assignment of a variable not on Claude Code's known-safe list), so the session
 types the bare line, with `GH_TOKEN` and `CLAUDE_FLAGS` already in its environment: exported before
 `claude` starts, or `CLAUDE_FLAGS` (never `GH_TOKEN`) in that settings file's `env`. In auto mode a matching narrow allow rule resolves before
-the classifier; with no rule the classifier decides, and its denial is final: the owner runs the line
+the classifier. A denial is final: the owner runs the line
 (`! CLAUDE_FLAGS='<flags>' blast-off start <job-dir>` in the prompt with `GH_TOKEN` exported, or the
 block above in a terminal). blast-off never writes settings and never works around
 the classifier.
