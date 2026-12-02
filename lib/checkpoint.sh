@@ -125,12 +125,12 @@ cp_note_dirty() {
   local when="$1" by="$2" p list='' t; shift 2
   for p in "$@"; do list+="${list:+, }\`$p\`"; done
   t="$(date -u +%FT%TZ)"
-  NA="Runner $t, $when: the child was ended by $by and left uncommitted $list. Commit each that is finished and passes its checks, restore the rest, then take the action below." \
+  NA="Runner $t, $when: the child was ended by $by and left uncommitted $list. Commit each that is finished and passes its checks, restore the rest, delete this line, then take the action below." \
   PG="- $t runner, $when: the child was ended by $by and left uncommitted $list; Next action says commit or restore them." \
   awk '
     pg && ($0 == "" || /^#/ || /^\*\*/) { print ENVIRON["PG"]; pg = 0 }
     { print }
-    !na && /^## +Next action[ \t]*$/ { print ENVIRON["NA"]; na = 1 }
+    !na && tolower($0) ~ /^## +next action:?[ \t\r]*$/ { print ENVIRON["NA"]; na = 1 }
     !pgd && /^\*\*Progress\*\*/ { pg = pgd = 1 }
     END { if (pg) print ENVIRON["PG"]; if (!na) { print ""; print "## Next action"; print ENVIRON["NA"] } }
   ' "$JOB/checkpoint.md" > "$JOB/checkpoint.md.tmp" && mv -f "$JOB/checkpoint.md.tmp" "$JOB/checkpoint.md"

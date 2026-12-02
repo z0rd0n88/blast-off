@@ -54,8 +54,8 @@ pid_start() {
 # chain_dirty <when> [<ended by>]: exit 7 when the workdir's repo has uncommitted paths checkpoint.md does not name
 # (F5: a child's unexplained edits must not become the next child's). With <ended by> the runner itself ended the
 # child (timeout, API error, death; issue #55): that child had no turn left to name its work in flight, so
-# the runner names it (cp_note_dirty) and the chain goes on; a name holding a newline cannot be named and
-# still exits 7. Porcelain v1 paths are relative
+# the runner names it (cp_note_dirty) and the chain goes on; more than 50 paths, or a name holding a
+# control character (a newline is never named, a CR breaks the checkpoint's lines), still exit 7. Porcelain v1 paths are relative
 # to the repo root (git-status(1)); -z keeps odd names whole. A rename or copy, in the index (X) or the
 # work tree (Y, `git add -N`), is followed by a field holding its old name, which is skipped.
 # -uall lists untracked files one by one, so the job dir's own files (run.log) are skipped by prefix.
@@ -83,7 +83,8 @@ chain_dirty() {
     [ "${#named[@]}" -eq 0 ] || log "tree $1: uncommitted, named in checkpoint.md: ${named[*]}"
     return 0
   fi
-  if [ -n "${2:-}" ] && [[ ${unnamed[*]} != *$'\n'* ]]; then
+  # at most 50 paths: thousands (a killed npm install) would pass awk's argument limit and flood the checkpoint
+  if [ -n "${2:-}" ] && [ "${#unnamed[@]}" -le 50 ] && [[ ${unnamed[*]} != *[[:cntrl:]]* ]]; then
     cp_note_dirty "$1" "$2" "${unnamed[@]}"
     log "tree $1, ended by $2: the runner named its uncommitted paths in checkpoint.md, with a Next action to commit or restore them"
     chain_dirty "$1"; return  # once more without <ended by>: a path the note still does not name exits 7

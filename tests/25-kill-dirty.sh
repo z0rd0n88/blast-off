@@ -2,7 +2,8 @@
 # 25-kill-dirty: a child the runner ends (timeout kill, death) with uncommitted paths does not stop the
 # chain (issue #55): the runner names each path in checkpoint.md, in backticks, in a line under
 # `## Next action` and one at the end of the Progress list, and the next child launches. A path whose
-# name holds a newline cannot be named: exit 7 as before. A child that ends its own turn on a dirty tree
+# name holds a newline cannot be named, and more than 50 paths are not written into the checkpoint:
+# exit 7 as before. A child that ends its own turn on a dirty tree
 # still exits 7 (22-dirty-tree).
 source "$REPO/tests/lib.sh"
 use_fakes
@@ -28,7 +29,7 @@ grep -q 'dirty tree after child 1' "$log" && fail "exit 7 path taken after a tim
 grep -q 'child 2 launched' "$log" || fail "no next child after a timeout kill on a dirty tree: $(cat "$log")"
 grep -q '^child=2 .*mode=done' "$JOB/fake-marker" || fail "child 2 never ran: $(cat "$JOB/fake-marker")"
 na="$(sed -n '/^## Next action$/{n;p;q}' "$cp")"
-[[ $na == "Runner "*", after child 1: the child was ended by the runner's kill at JOB_CHILD_TIMEOUT 4s and left uncommitted \`killed.txt\`, \`wip\`. Commit each that is finished and passes its checks, restore the rest, then take the action below." ]] ||
+[[ $na == "Runner "*", after child 1: the child was ended by the runner's kill at JOB_CHILD_TIMEOUT 4s and left uncommitted \`killed.txt\`, \`wip\`. Commit each that is finished and passes its checks, restore the rest, delete this line, then take the action below." ]] ||
   fail "Next action note: '$na': $(cat "$cp")"
 [ "$(sed -n '/^## Next action$/{n;n;p;q}' "$cp")" = none ] || fail "the earlier Next action is gone: $(cat "$cp")"
 pg="$(sed -n '/^- earlier step$/{n;p;q}' "$cp")"
@@ -59,4 +60,13 @@ log="$JOB/run.log"
 grep -q 'dirty tree after child 1: checkpoint.md does not name' "$log" || fail "no exit 7 line: $(cat "$log")"
 grep -q 'child 2 launched' "$log" && fail "child 2 launched on a path the runner cannot name"
 grep -q 'Runner ' "$JOB/checkpoint.md" && fail "runner wrote a note it could not complete: $(cat "$JOB/checkpoint.md")"
+
+# more than 50 paths: exit 7, no note (a killed npm install would flood the checkpoint)
+new_job many dirty-hang-many 'done'
+repo
+rc=0; "$bo" run "$JOB" > many.out 2>&1 || rc=$?
+log="$JOB/run.log"
+[ "$rc" -eq 7 ] || fail "timeout kill leaving 51 paths: run exit $rc, want 7: $(cat many.out; cat "$log")"
+grep -q 'child 2 launched' "$log" && fail "child 2 launched after 51 paths"
+grep -q 'Runner ' "$JOB/checkpoint.md" && fail "runner wrote 51 paths into the checkpoint"
 echo ok
