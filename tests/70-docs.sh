@@ -126,3 +126,9 @@ s='Every time you write into `brief.md` or `checkpoint.md` comes from `date -u +
 [[ $K == *"$s"* ]] || fail "SKILL.md step 5 does not say '$s'"
 grep -qx 'updated: <UTC time: run `date -u +%FT%TZ` in the same turn, never guess> by child <n>' "$REPO/templates/checkpoint.md" ||
   fail "templates/checkpoint.md's updated: line does not name date -u +%FT%TZ"
+# review C-R2: under "don't ask" the Target set still goes in §4, said to be unconfirmed; a running job's
+# brief is never edited; the wrong-repo stop holds under "don't ask" too
+for s in 'not confirmed by the owner' "Never edit a running job's brief" 'This holds when the owner said not to ask'; do
+  [[ $K == *"$s"* ]] || fail "SKILL.md does not say '$s'"
+done
+[[ $two == *"A running job's brief is left as it is"* ]] || fail "README's Two jobs in one repo lets a launcher edit a running job's brief"

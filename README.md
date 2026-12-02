@@ -221,6 +221,8 @@ in this repo` line; their briefs are at `<repo>/.worktrees/*/.big-next-job/brief
 is shared, so the briefs split it:
 
 - Each brief names the other job (worktree, branch, what it changes) in §1, so its children know it is there.
+  A running job's brief is left as it is: its children are reading it. When it should learn of the new
+  job, the owner decides how.
 - A file both Target sets hold is split by hunk: each brief says which part is its own.
 - A gate that cannot run twice at once (one port, one database, one build dir) runs under one lock file
   both jobs use: `flock -o "$(git rev-parse --git-common-dir)/gate.lock" <gate command>`. With `-o` the

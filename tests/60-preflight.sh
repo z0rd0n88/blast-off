@@ -111,6 +111,19 @@ rc=0; PATH="$PWD/nobus:$PATH" "$bo" preflight "$JOB" > p-nobus.out 2>&1 || rc=$?
 [ "$rc" -eq 0 ] || fail "no user bus: exit $rc: $(cat p-nobus.out)"
 has '^sibling jobs in this repo: unavailable \(systemctl --user list-units failed: Failed to connect to bus: No medium found\)$' p-nobus.out
 
+# a sibling workdir that hangs (a stuck network mount): git there never returns; preflight gives it 10 s,
+# says so on its line and goes on
+g -C "$w" worktree add -q "$PWD/slow" -b slow
+systemd-run --user --collect --quiet --unit="$TEST_ID-slow" --working-directory="$PWD/slow" sleep 600
+# git hangs when run in ./slow or pointed at it (-C); every other call is the real git
+mkdir -p hang; printf '#!/bin/sh\ncase "$PWD $*" in *"%s"*) sleep 600 ;; esac\nexec %s "$@"\n' "$PWD/slow" "$(command -v git)" > hang/git
+chmod +x hang/git
+t0=$(date +%s); rc=0; PATH="$PWD/hang:$PATH" "$bo" preflight "$JOB" > p-hang.out 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || fail "hung sibling workdir: exit $rc: $(cat p-hang.out)"
+[ $(( $(date +%s) - t0 )) -lt 40 ] || fail "hung sibling workdir held preflight $(( $(date +%s) - t0 )) s"
+has "^  $TEST_ID-slow\\.service: $PWD/slow \\(not checked: no answer in 10 s\\)\$" p-hang.out
+has '^preflight: ok$' p-hang.out
+
 # --- an estimate over what is left of the seven_day window refuses ---
 echo '{"seven_day":{"used_percentage":70,"resets_at":'$((now+259200))'}}' > "$BLAST_OFF_STATE_DIR/usage-limits-s3.json"
 rc=0; BLAST_OFF_ESTIMATE_FROM="$prior" "$bo" preflight "$JOB" > p2.out 2>&1 || rc=$?

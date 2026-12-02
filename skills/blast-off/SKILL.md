@@ -29,13 +29,15 @@ resume; `templates/` holds the brief and checkpoint you fill.
 Run this skill in a Claude Code session started inside the target repo (the repo the job changes),
 not in another project's checkout or worktree: a session loads that directory's `AGENTS.md`/`CLAUDE.md`
 and hooks on every turn. If this session started elsewhere, say so to the owner before step 1 and
-recommend starting a new session in the target repo; go on here only if the owner says to.
+recommend starting a new session in the target repo; go on here only if the owner says to. This holds when the
+owner said not to ask: say so and stop.
 
 1. **Scope read-only.** The repo's `AGENTS.md`/`CLAUDE.md`, `ARCH.md`, `.claude/big-next-job.md`
    (project notes: sources of truth, gate, review tooling), the specs the job touches, open PRs.
    Other jobs in this repo: `systemctl --user list-units 'blast-off-*'` and
-   `<repo>/.worktrees/*/.big-next-job/brief.md`. For one that runs, each brief names the other job and
-   the split of any file both touch (README "Two jobs in one repo").
+   `<repo>/.worktrees/*/.big-next-job/brief.md`. For one that runs, your brief names it and the split of any file
+   both touch (README "Two jobs in one repo"). Never edit a running job's brief: if it needs to know, tell
+   the owner.
 2. **Build the Target set.** For each deliverable name: its wiring or composition-root file, its test
    dir, the build file, and every file a gate or CI check reads (contract docs, generated indexes,
    `ARCH.md`). Anything a phase might need beyond that goes on a "may widen to" list.
@@ -59,7 +61,8 @@ recommend starting a new session in the target repo; go on here only if the owne
    digits, `-`, `_`) names the unit `blast-off-<name>` and the tmux session `job-<name>`. Job dir =
    `<worktree>/.big-next-job/`, directly inside it (the workdir is the job dir's parent), excluded with
    `echo .big-next-job/ >> "$(git rev-parse --git-common-dir)/info/exclude"`. Fill every section of
-   `templates/brief.md` (§9 Child protocol verbatim; the confirmed Target set in §4). From
+   `templates/brief.md` (§9 Child protocol verbatim; the confirmed Target set in §4; when the owner said not to ask, §4 keeps it too and its "confirmed" sentence
+   says instead that it is your recommendation, not confirmed by the owner, as §2 records). From
    `templates/checkpoint.md`: `status: running`, `phase: 0 of N`, one Phase plan row per phase keyed
    `0`, `1`, `2`..., each from the left margin, the first `Next action`, and its HTML comment kept.
    Every time you write into `brief.md` or `checkpoint.md` comes from `date -u +%FT%TZ` run in the same

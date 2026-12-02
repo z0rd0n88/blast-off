@@ -142,7 +142,7 @@ pf_prs() {
 # #60: other active blast-off-*.service units whose WorkingDirectory shares this workdir's git common
 # dir: jobs in other worktrees of this repo (`<unit>-exit-hook` has no WorkingDirectory). Each prints `<unit>: <workdir>`. Information only, never a refusal.
 pf_siblings() {
-  local mine units u wd lines=()
+  local mine units u wd c rc lines=()
   if ! mine="$(pf_common "$WORKDIR")"; then echo "sibling jobs in this repo: none checked (workdir not in git)"; return 0; fi
   if ! units="$(systemctl --user list-units --type=service --state=active --plain --no-legend 'blast-off-*.service' 2>&1)"; then
     echo "sibling jobs in this repo: unavailable (systemctl --user list-units failed: $(head -c 200 <<< "$units" | tr '\n' ' ' | sed 's/ *$//'))"; return 0
@@ -151,17 +151,19 @@ pf_siblings() {
     # a runner's name only, as job_init makes it: not `<unit>.notify-agent-<epoch>` (lib/notify.sh), nor this job
     [[ $u =~ ^blast-off-[A-Za-z0-9_-]+\.service$ ]] && [ "$u" != "$UNIT.service" ] || continue
     wd="$(systemctl --user show "$u" -p WorkingDirectory --value 2>/dev/null)" || continue
-    [ -n "$wd" ] && [ "$(pf_common "$wd")" = "$mine" ] || continue  # git -C '' would read the cwd
-    lines+=("  $u: $wd")
+    [ -n "$wd" ] || continue  # cd '' would stay in the cwd
+    rc=0; c="$(pf_common "$wd")" || rc=$?
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then lines+=("  $u: $wd (not checked: no answer in 10 s)")
+    elif [ "$c" = "$mine" ]; then lines+=("  $u: $wd"); fi
   done <<< "$units"
   echo "sibling jobs in this repo: ${#lines[@]}"
   [ "${#lines[@]}" -eq 0 ] || printf '%s\n' "${lines[@]}"
 }
 
 # pf_common <dir>: the physical path of the git common dir <dir> is in (shared by all worktrees of a repo).
+# Another job's workdir may sit on a mount that hangs: 10 s, then exit 124 (137 if TERM was ignored).
 pf_common() {
-  local c; c="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" || return 1
-  (cd "$1" && cd "$c" && pwd -P)
+  timeout -k 2 10 bash -c 'cd -- "$1" && c="$(git rev-parse --git-common-dir)" && cd -- "$c" && pwd -P' _ "$1" 2>/dev/null
 }
 
 # F9: commits on origin/<JOB_BASE, default main> that HEAD lacks, after fetching that one branch.
