@@ -2,8 +2,8 @@
 # 25-kill-dirty: a child the runner ends (timeout kill, death) with uncommitted paths does not stop the
 # chain (issue #55): the runner names each path in checkpoint.md, in backticks, in a line under
 # `## Next action` and one at the end of the Progress list, and the next child launches. A path whose
-# name holds a newline cannot be named, and more than 50 paths are not written into the checkpoint:
-# exit 7 as before. A child that ends its own turn on a dirty tree
+# name holds a newline cannot be named, more than 50 paths are not written into the checkpoint, and a
+# child that set status done before the kill gets no note: exit 7 as before. A child that ends its own turn on a dirty tree
 # still exits 7 (22-dirty-tree).
 source "$REPO/tests/lib.sh"
 use_fakes
@@ -60,6 +60,16 @@ log="$JOB/run.log"
 grep -q 'dirty tree after child 1: checkpoint.md does not name' "$log" || fail "no exit 7 line: $(cat "$log")"
 grep -q 'child 2 launched' "$log" && fail "child 2 launched on a path the runner cannot name"
 grep -q 'Runner ' "$JOB/checkpoint.md" && fail "runner wrote a note it could not complete: $(cat "$JOB/checkpoint.md")"
+
+# a child that set status done, then was killed on a dirty tree: exit 7, no note (no child would read it)
+new_job donedirty dirty-hang-done 'done'
+repo
+rc=0; "$bo" run "$JOB" > donedirty.out 2>&1 || rc=$?
+log="$JOB/run.log"
+[ "$rc" -eq 7 ] || fail "timeout kill of a child that set done, dirty tree: run exit $rc, want 7: $(cat donedirty.out; cat "$log")"
+grep -q 'dirty tree after child 1: checkpoint.md does not name' "$log" || fail "no exit 7 line: $(cat "$log")"
+grep -q 'Runner ' "$JOB/checkpoint.md" && fail "runner wrote a note on a done job: $(cat "$JOB/checkpoint.md")"
+grep -q 'job done' "$log" && fail "job accepted done on a dirty tree: $(cat "$log")"
 
 # more than 50 paths: exit 7, no note (a killed npm install would flood the checkpoint)
 new_job many dirty-hang-many 'done'

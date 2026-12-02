@@ -44,7 +44,8 @@
 #        BLAST_OFF_ESTIMATE_FROM   preflight's usage estimate from that checkpoint.md's phase rows (default: this job's)
 # Exit:  0 done · 1 usage, dependency or runner error · 3 blocked (needs the owner) · 4 hard child cap reached
 #        5 two children in a row left checkpoint.md unchanged · 6 soft cap reached, status paused-cap (run again)
-#        7 uncommitted paths checkpoint.md does not name (after a child or before child 1)
+#        7 uncommitted paths checkpoint.md does not name (before child 1, or after a child that ended its own turn;
+#        after a child the runner ended, the runner names them and goes on, unless more than 50, one holds a control character, or it set done/blocked)
 #        8 usage limit: status paused-limit until <time>; <unit>.resume.timer runs `blast-off resume` then
 #        9 a done Phase plan row names no commit, or lacks a PASS receipt for it · 10 done refused: a done row names
 #        neither its PR nor `no PR`, the Phase plan holds a line that is no row the runner reads, or a PR's CI is red, unread, or absent (no runs) while its head has a workflow file

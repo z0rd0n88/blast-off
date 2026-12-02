@@ -12,7 +12,8 @@
 #        step-pad (21 Progress lines: grows checkpoint.md)
 #        dirty (step; leaves untracked stray.txt in the workdir) · dirty-named (step; leaves named.txt, names it in the checkpoint)
 #        dirty-hang (step; leaves untracked killed.txt and bare-named wip, then hangs with no Stop hook: the runner's timeout kill)
-#        dirty-hang-nl (dirty-hang, plus an untracked file whose name holds a newline) · dirty-hang-many (dirty-hang, plus 49 more files: 51 paths) · dirty-die (step; leaves died.txt, then dies like die)
+#        dirty-hang-nl (dirty-hang, plus an untracked file whose name holds a newline) · dirty-hang-many (dirty-hang, plus 49 more files: 51 paths)
+#        dirty-hang-done (dirty-hang, after setting status done) · dirty-die (step; leaves died.txt, then dies like die)
 #        deadline (round loop: before each round, hand back once fewer than JOB_CHILD_MARGIN seconds are left before
 #          JOB_CHILD_DEADLINE; else commit round-<i>.txt and add a Progress line, sleep 1; then the Stop hook)
 #        ratelimit / apierr / authfail (step; then the StopFailure hook with error rate_limit / overloaded / authentication_failed, no Stop hook)
@@ -77,7 +78,8 @@ case "$mode" in
   step-pad) for i in $(seq 0 20); do printf -- '- fake child %s step %s\n' "$JOB_CHILD" "$i"; done >> "$cp" ;;
   dirty) echo x > "$(dirname "$JOB_DIR")/stray.txt"; printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
   dirty-named) echo x > "$(dirname "$JOB_DIR")/named.txt"; printf -- '- fake child %s left named.txt uncommitted\n' "$JOB_CHILD" >> "$cp" ;;
-  dirty-hang|dirty-hang-nl|dirty-hang-many|dirty-die) w="$(dirname "$JOB_DIR")"; printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp"
+  dirty-hang|dirty-hang-nl|dirty-hang-many|dirty-hang-done|dirty-die) w="$(dirname "$JOB_DIR")"; printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp"
+    [ "$mode" != dirty-hang-done ] || sed -i 's/^status: .*/status: done/' "$cp"
     if [ "$mode" = dirty-die ]; then echo x > "$w/died.txt"; echo "fake child $JOB_CHILD: API Error: fake death"; exit 3; fi
     echo x > "$w/killed.txt"; echo x > "$w/wip"; [ "$mode" != dirty-hang-nl ] || echo x > "$w/odd"$'\n'"name.txt"
     [ "$mode" != dirty-hang-many ] || for i in $(seq 1 49); do echo x > "$w/many-$i.txt"; done
