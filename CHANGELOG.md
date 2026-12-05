@@ -3,6 +3,18 @@
 To keep it updated: each merged PR adds its line under the day it lands (create the day heading if
 it is new). Newest day first. Dates are git author dates as recorded, all at UTC-8 (-0800) so far.
 
+## 2026-12-02
+
+- Each child gets its kill time as `JOB_CHILD_DEADLINE` (UTC, launch plus `JOB_CHILD_TIMEOUT`) and
+  `JOB_CHILD_MARGIN` (seconds, default 1200); the brief template has it hand back before a step once
+  less than the margin is left, and end every review round with a commit and a checkpoint update.
+  The 7200 s timeout default lives in one place; preflight shows both (#57).
+- A child the runner ended (timeout kill, API error, death) no longer stops the job on the
+  uncommitted paths it left: the runner names them in checkpoint.md (a Next action line and a
+  Progress line, each path in backticks) and launches the next child. A child that ended its own
+  turn with unnamed paths, more than 50 paths, a name holding a control character, or a killed
+  child that had set `done` or `blocked` still exit 7 (#55).
+
 ## 2026-11-19
 
 - Jev model picks now work under `start`: `start` and the resume timer pass `OPENROUTER_API_KEY` to

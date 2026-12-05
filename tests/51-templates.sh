@@ -56,7 +56,7 @@ grep -q '^## .*Child protocol' "$b" || fail "brief has no Child protocol section
 for s in \
   'wiring file' 'test dir' 'build file' 'every file a gate or CI check reads' 'May widen to' \
   'confirmed as its own question' \
-  'step boundary' 'never on an estimate' \
+  'step boundary' 'never on an estimate' 'JOB_CHILD_DEADLINE' 'JOB_CHILD_MARGIN' 'Every review round ends with a commit' \
   'at most 3 rounds' 'LOW findings are recorded, never fixed in the loop' 'at most 3 reviewers' \
   'lenses change every round' 'nothing above LOW closes the phase' 'doubt pass' 'mutation probe' \
   'no Edit, no Write, no process-starting Bash, no servers, no ports; read and grep only' \
@@ -91,7 +91,11 @@ for s in 'gh pr list' 'rev-list --count HEAD..origin/' 'git fetch origin' 'git s
          '`paused-cap` and `paused-limit` belong to the runner' 'leave the status as it is' 'Do not try to exit 75' \
          '`done (<sha>) · no PR` only for a phase the brief says opens no PR' \
          '`absent`, no runs, is not a pass' 'leave the row open, record it under Open or blocked and go on (step 9 decides the status)' \
-         'where it has none, no CI is configured: close the row' 'Never add, remove or edit a workflow file to change what the runner reads of CI'; do
+         'where it has none, no CI is configured: close the row' 'Never add, remove or edit a workflow file to change what the runner reads of CI' \
+         'Before starting each step (a line of your phase'"'"'s Will happen list, a slice, a review round, the gate, ci-wait), run' \
+         '`[ -z "$JOB_CHILD_DEADLINE" ] || echo "$(( $(date -d "$JOB_CHILD_DEADLINE" +%s) - $(date +%s) )) s left, margin $JOB_CHILD_MARGIN s"`' \
+         'It prints nothing when the runner did not start you: then you have no deadline.' \
+         'When the seconds left are less than the margin, do not start the step: checkpoint and hand back as above.'; do
   [[ $S9 == *"$s"* ]] || fail "brief section 9 lacks: $s"
 done
 # #16: a child read a harness tool denial as the owner rejecting its work and stopped its round

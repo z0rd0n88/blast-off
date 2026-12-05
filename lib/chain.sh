@@ -51,9 +51,13 @@ pid_start() {
   read -ra st <<< "${st##*) }"; echo "${st[19]}"
 }
 
-# chain_dirty <when>: exit 7 when the workdir's repo has uncommitted paths checkpoint.md does not name
-# (F5: a child's unexplained edits must not become the next child's). Porcelain v1 paths are relative
-# to the repo root (git-status(1)); -z keeps odd names whole. A rename or copy, in the index (X) or the
+# chain_dirty <when> [<ended by>]: exit 7 when the workdir's repo has uncommitted paths checkpoint.md does not name
+# (F5: a child's unexplained edits must not become the next child's). With <ended by> the runner itself ended the
+# child (timeout, API error, death; issue #55): that child had no turn left to name its work in flight, so
+# the runner names it (cp_note_dirty) and the chain goes on; more than 50 paths, or a name holding a
+# control character (a newline is never named, a CR breaks the checkpoint's lines), or a child that set
+# status done or blocked before it was ended, still exit 7.
+# Porcelain v1 paths are relative to the repo root (git-status(1)); -z keeps odd names whole. A rename or copy, in the index (X) or the
 # work tree (Y, `git add -N`), is followed by a field holding its old name, which is skipped.
 # -uall lists untracked files one by one, so the job dir's own files (run.log) are skipped by prefix.
 # A path counts as named when checkpoint.md holds it whole (cp_names), from the repo root or from the
@@ -80,9 +84,31 @@ chain_dirty() {
     [ "${#named[@]}" -eq 0 ] || log "tree $1: uncommitted, named in checkpoint.md: ${named[*]}"
     return 0
   fi
+  # at most 50 paths: thousands (a killed npm install) would pass awk's argument limit and flood the checkpoint
+  # and not once the child set done or blocked: no child would read the note, the dirty tree would end the job
+  if [ -n "${2:-}" ] && [ "${#unnamed[@]}" -le 50 ] && [[ ${unnamed[*]} != *[[:cntrl:]]* ]] &&
+     [[ ! $(cp_status) =~ ^(done|blocked)$ ]]; then
+    cp_note_dirty "$1" "$2" "${unnamed[@]}"
+    log "tree $1, ended by $2: the runner named its uncommitted paths in checkpoint.md, with a Next action to commit or restore them"
+    chain_dirty "$1"; return  # once more without <ended by>: a path the note still does not name exits 7
+  fi
   log "dirty tree $1: checkpoint.md does not name ${unnamed[*]}; git status --porcelain:"
   git -C "$WORKDIR" status --porcelain -uall >> "$LOG"
   chain_end 7 "dirty tree; commit, revert or name those paths in checkpoint.md (a name with no '/' or '.' in backticks), then run again"
+}
+
+# The one default of each child clock (issue #57): run, child_launch and preflight all read these.
+# JOB_CHILD_MARGIN is the child's: the brief has it hand back once fewer seconds are left before
+# JOB_CHILD_DEADLINE (launch + JOB_CHILD_TIMEOUT, UTC) than this; the runner only passes it on.
+# shellcheck disable=SC2034  # CHILD_MARGIN_DEFAULT: read by child_launch and preflight
+CHILD_TIMEOUT_DEFAULT=7200 CHILD_MARGIN_DEFAULT=1200
+
+# chain_margin: a warning, printed when JOB_CHILD_MARGIN is not below JOB_CHILD_TIMEOUT (after chain_nums):
+# each child would then hand back before its first step. A warning, not a refusal: the margin is only the
+# brief's advice to the child, and a short test timeout with the default margin is fine for a child that ignores it.
+chain_margin() {
+  local t="${JOB_CHILD_TIMEOUT:-$CHILD_TIMEOUT_DEFAULT}" m="${JOB_CHILD_MARGIN:-$CHILD_MARGIN_DEFAULT}"
+  [ "$m" -lt "$t" ] || echo "JOB_CHILD_MARGIN $m is not below JOB_CHILD_TIMEOUT $t: a child that follows the brief hands back before its first step; set JOB_CHILD_MARGIN lower"
 }
 
 # What the runner needs on PATH (preflight checks the same list, and gh).
@@ -93,7 +119,7 @@ DEPS="claude tmux python3 jq systemd-run systemctl git realpath"
 # no cap) or has a leading zero (P5R1-4, owner Q3: shell arithmetic reads 010 as 8 and 08 as an error).
 chain_nums() {
   local v
-  for v in JOB_MAX_CHILDREN JOB_CAP_FACTOR JOB_CHILD_TIMEOUT JOB_USAGE_PAUSE JOB_RESUME_MARGIN JOB_API_BACKOFF; do
+  for v in JOB_MAX_CHILDREN JOB_CAP_FACTOR JOB_CHILD_TIMEOUT JOB_CHILD_MARGIN JOB_USAGE_PAUSE JOB_RESUME_MARGIN JOB_API_BACKOFF; do
     [[ ${!v:-0} =~ ^(0|[1-9][0-9]{0,8})$ ]] ||
       { NUMS_ERR="$v=${!v@Q} is not a whole number of at most 9 digits with no leading zero"; return 1; }
   done
@@ -150,10 +176,11 @@ chain_run() {
   local b; for b in $DEPS; do command -v "$b" >/dev/null || die "$b not on PATH"; done
   test -s "$JOB/brief.md" || die "missing $JOB/brief.md"
   test -s "$JOB/checkpoint.md" || die "missing $JOB/checkpoint.md"
-  TIMEOUT="${JOB_CHILD_TIMEOUT:-7200}"
-  local n stalls=0 s u before after rows w limited back=
+  TIMEOUT="${JOB_CHILD_TIMEOUT:-$CHILD_TIMEOUT_DEFAULT}"
+  local n stalls=0 s u before after rows w limited endby err back=
   # under start or the resume timer only the journal reads stderr, so a refusal goes to run.log too (P4R1-2)
   chain_nums || { log "$NUMS_ERR" >&2; exit 1; }
+  s="$(chain_margin)"; [ -z "$s" ] || log "warning: $s"
   chain_count || { log "$COUNT_ERR" >&2; exit 1; }
 
   # The child's whole instruction. The brief and checkpoint carry everything else, so this stays
@@ -219,21 +246,21 @@ chain_run() {
 
     LAUNCHED="$n"; chain_count_set  # before the launch: a child cut off by a reboot still counts
     child_launch "$n"
-    w=0 limited=; child_wait || w=$?
+    w=0 limited='' endby=''; child_wait || w=$?
     case "$w" in
       0) child_report "$n"; child_stop ;;
-      1) log "child $n timed out after ${TIMEOUT}s; killing it, next child resumes from checkpoint"
-         child_stop force ;;
-      3) child_report "$n" failed.json; child_stop force
-         case "$(child_field error)" in
+      1) log "child $n timed out after ${TIMEOUT}s; killing it, next child resumes from checkpoint ($(cp_line step))"
+         child_stop force; endby="the runner's kill at JOB_CHILD_TIMEOUT ${TIMEOUT}s" ;;
+      3) child_report "$n" failed.json; child_stop force; err="$(child_field error)"; endby="an API error ($err)"
+         case "$err" in
            rate_limit) limited="StopFailure rate_limit" ;;
            # errors that clear on their own wait JOB_API_BACKOFF (P3R2-3, a build choice; owner question P3Q7)
            overloaded|server_error|unknown) back="${JOB_API_BACKOFF:-600}"
-             log "child $n ended on API error $(child_field error); next child in ${back}s, from checkpoint" ;;
-           *) log "child $n ended on API error $(child_field error); next child resumes from checkpoint" ;;
+             log "child $n ended on API error $err; next child in ${back}s, from checkpoint" ;;
+           *) log "child $n ended on API error $err; next child resumes from checkpoint" ;;
          esac ;;
       *) log "child $n exited without its Stop hook after ${CHILD_AGE}s (exit ${CHILD_RC:-?}${CHILD_NOSTATUS:+; its pane is dead but neither its shell nor tmux gave a status, tmux may not have reaped it, issue #29}); its screen follows, next child resumes from checkpoint"
-         child_screen; child_stop force
+         child_screen; child_stop force; endby="its death (exit ${CHILD_RC:-unknown})"
          [ "${CHILD_RC:-}" != "$LIMIT_EXIT" ] || limited="exit $LIMIT_EXIT" ;;
     esac
     usage_read "$(child_field session_id)"
@@ -241,7 +268,8 @@ chain_run() {
     child_clean
     after="$(cp_fingerprint)"  # before the runner's own edit below, which is not the child's progress
     cp_mark_usage "$rows" "$USAGE"
-    chain_dirty "after child $n"
+    # after `after`: the runner's note of a killed child's paths is not that child's progress
+    chain_dirty "after child $n" "$endby"
     # A limit pauses the chain (F10) unless the child finished it: done and blocked are final.
     if [ -n "$limited$USAGE_OVER" ] && [[ ! $(cp_status) =~ ^(done|blocked)$ ]]; then
       usage_pause "${USAGE_OVER:-$USAGE_5H}" "${limited:+child $n hit a usage limit ($limited); }usage $USAGE${USAGE_OVER:+, at or above JOB_USAGE_PAUSE ${JOB_USAGE_PAUSE:-95}%}"

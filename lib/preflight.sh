@@ -7,7 +7,7 @@
 # log lines go to stdout only.
 
 preflight_run() {
-  local probs=() b row k
+  local probs=() b row k m
   # shellcheck disable=SC2034  # read by log()
   LOG=/dev/null  # usage_read logs an unreadable record; preflight writes no run.log
   test -s "$JOB/checkpoint.md" || die "missing $JOB/checkpoint.md"
@@ -40,7 +40,8 @@ preflight_run() {
   else
     echo "child-count: $COUNT_ERR"; probs+=("$COUNT_ERR")
   fi
-  echo "timeout: ${JOB_CHILD_TIMEOUT:-7200} s per child"
+  echo "timeout: ${JOB_CHILD_TIMEOUT:-$CHILD_TIMEOUT_DEFAULT} s per child; hand-back margin ${JOB_CHILD_MARGIN:-$CHILD_MARGIN_DEFAULT} s"
+  m="$(chain_margin)"; [ -z "$m" ] || echo "margin: warning: $m"
   pf_account
   echo "GH_TOKEN: $([ -n "${GH_TOKEN:-}" ] && echo set || echo 'unset (start refuses)')"
   pf_usage

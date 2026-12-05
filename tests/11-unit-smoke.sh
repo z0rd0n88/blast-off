@@ -6,7 +6,7 @@
 source "$REPO/tests/lib.sh"
 use_fakes
 export CLAUDE_FLAGS="--model fake --effort low" GH_TOKEN=dummy-not-a-token BLAST_OFF_TRUST_SECONDS=45 BLAST_OFF_CI_APPEAR=30
-export BLAST_OFF_CI_WATCH=600 BLAST_OFF_CI_HEAD=30
+export BLAST_OFF_CI_WATCH=600 BLAST_OFF_CI_HEAD=30 JOB_CHILD_MARGIN=900
 bo="$REPO/bin/blast-off"
 udir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
@@ -21,6 +21,7 @@ unit="$TEST_ID-job.service"
 grep -q -- "--unit=$TEST_ID-job" start.out && grep -q -- '--setenv=GH_TOKEN ' start.out || fail "launch not printed: $(cat start.out)"
 grep -q -- '--setenv=BLAST_OFF_TRUST_SECONDS ' start.out || fail "start does not pass BLAST_OFF_TRUST_SECONDS: $(cat start.out)"
 grep -q -- '--setenv=BLAST_OFF_CI_APPEAR ' start.out || fail "start does not pass BLAST_OFF_CI_APPEAR: $(cat start.out)"
+grep -q -- '--setenv=JOB_CHILD_MARGIN ' start.out || fail "start does not pass JOB_CHILD_MARGIN: $(cat start.out)"
 grep -q -- '--setenv=BLAST_OFF_CI_WATCH ' start.out && grep -q -- '--setenv=BLAST_OFF_CI_HEAD ' start.out || fail "start does not pass BLAST_OFF_CI_WATCH and BLAST_OFF_CI_HEAD: $(cat start.out)"
 ! grep -q dummy-not-a-token start.out || fail "start printed a secret value"
 
@@ -37,6 +38,7 @@ grep -qE '^MemoryCurrent=[0-9]+$' <<<"$show" || fail "no MemoryCurrent: $show"
 cg="$(cat "/proc/$pid/cgroup")"; echo "$cg"
 [[ $cg == */blast-off.slice/$TEST_ID-job-child-1.scope ]] || fail "child not in its scope: $cg"
 grep -q 'gh_token=set' "$JOB/fake-marker" || fail "child did not see GH_TOKEN"
+grep -q '^clock child=1 deadline=[0-9-]*T[0-9:]*Z margin=900 ' "$JOB/fake-marker" || fail "child did not get its deadline and the unit's JOB_CHILD_MARGIN: $(cat "$JOB/fake-marker")"
 "$bo" status "$JOB" > status.out 2>&1 || fail "status: $(cat status.out)"
 grep -q '^status: running' status.out && grep -q '^ActiveState=active' status.out || fail "status output: $(cat status.out)"
 grep -qx 'child-count: 1 launched, base 0; next child 2' status.out || fail "status lacks the child count (P4R1-3): $(cat status.out)"
