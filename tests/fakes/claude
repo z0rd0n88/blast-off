@@ -25,6 +25,14 @@
 # status-line usage record: $BLAST_OFF_STATE_DIR/usage-limits-fake-<n>.json, as ~/.claude/hooks/usage-limit-tee.sh writes it.
 # `claude auth status --json` (blast-off preflight's account line) answers a fixed account and exits.
 set -euo pipefail
+# `claude -p ...` (notify's agent email): input to ./fake-agent-in, args to ./fake-agent-args, prints a fixed summary;
+# with ./fake-agent-fail present it fails like a usage limit; with ./fake-agent-long it prints that file instead.
+if [ "${1:-}" = -p ]; then
+  echo "$*" > fake-agent-args; cat > fake-agent-in
+  [ ! -e fake-agent-fail ] || { echo "Error: usage limit reached"; exit 1; }
+  [ ! -e fake-agent-long ] || { cat fake-agent-long; echo; exit 0; }
+  echo "fake agent summary"; exit 0
+fi
 if [ "${1:-} ${2:-}" = "auth status" ]; then
   echo '{"loggedIn":true,"authMethod":"claude.ai","email":"fake@example.com","orgName":"Fake Org","subscriptionType":"max"}'; exit 0
 fi

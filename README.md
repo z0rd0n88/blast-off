@@ -140,6 +140,50 @@ of blast-off) writes; with no such hook there is no record and only the rate-lim
 <time>` and exits 8; a transient timer `blast-off-<name>.resume.timer` runs `blast-off resume` 60 s after
 the reset. The timer lives on tmpfs: after a reboot `status` prints the `resume` line to run by hand.
 
+## Exit email
+
+Every time the runner exits, for any reason (done, blocked, a pause, a stop, a crash), the unit runs
+`blast-off notify <job-dir>`. It writes one `run.log` line like
+`notify: <name> runner exited 7 at <utc>. Last checkpoint: status: ...; phase: ...; step: ... · mailed`
+and, when `BLAST_OFF_NOTIFY_EMAIL` is set, sends the same text by email with the subject
+`blast-off <name> exited <code>`. A runner killed by a signal reads as 128 plus the signal's number,
+for example `137 (SIGKILL)`. With no address, an address that is not one plain address, no `msmtp`,
+or a failed send, no email goes out and the line says why; the job never fails over email, and the
+exit hook below still runs. `blast-off notify <job-dir>` also works by hand.
+Other tools (a log watcher, for example) can run on every exit too: point `BLAST_OFF_EXIT_HOOK` at
+an executable and `notify` starts it as `<hook> <job-dir> <exit-code>` in its own unit after the email
+step (see the [Options guide](#options-guide)). On a reboot or shutdown the email still goes out,
+but systemd starts no new unit then, so neither the hook nor the agent email below runs (the line
+says why); a tool that must not miss an exit should also check its jobs when the machine starts. With `BLAST_OFF_NOTIFY_AGENT=1` a second email follows,
+written by a short `claude -p` run that reads `run.log` and `checkpoint.md` and says what failed and
+what to do next; it is off by default because it spends tokens.
+
+Setting up mail (once, by you; blast-off never asks for or stores the password):
+
+1. Install `msmtp` (`sudo apt install msmtp`).
+2. In your Google account, turn on 2-Step Verification and create an app password
+   (Security, App passwords). Use it only here.
+3. Write `~/.msmtprc` and make it readable by you alone (`chmod 600 ~/.msmtprc`). Never put it, the
+   password or your address in a repo:
+
+   ```text
+   defaults
+   auth on
+   tls on
+   tls_trust_file /etc/ssl/certs/ca-certificates.crt
+   account gmail
+   host smtp.gmail.com
+   port 587
+   from you@gmail.com
+   user you@gmail.com
+   password <the app password>
+   account default : gmail
+   ```
+
+4. Test it: `printf 'Subject: test\n\nhi\n' | msmtp you@gmail.com`.
+5. Set `BLAST_OFF_NOTIFY_EMAIL=you@gmail.com` (and `BLAST_OFF_NOTIFY_AGENT=1` for the second email)
+   in the shell you run `blast-off start` from; `start` passes them to the unit by name.
+
 ## Closing a phase: receipts and CI
 
 A child closes a phase in this order: commit; save the gate output to
@@ -185,6 +229,7 @@ directory, or when the workdir's name is not letters, digits, `-` or `_`; an unk
 | `preflight <job-dir> [workdir]` | Prints what a start would use and meet; writes nothing to the job dir (`behind` runs `git fetch origin <JOB_BASE>`) | 0 `preflight: ok`; 1 `preflight: refused: <why>` |
 | `receipt <job-dir> <phase> [workdir]` | `gate-logs/phase-<phase>.json` from the last line of `gate-logs/phase-<phase>.log` and `HEAD`; refused while the tree has uncommitted paths outside the job dir | 0 PASS; 1 FAIL or refused |
 | `ci-wait <job-dir> <pr> [workdir]` | Watches each CI run of the PR's head, records the runs and a verdict in `gate-logs/ci-pr-<pr>.json` | 0 green; 10 red, unfinished or no runs; 1 a bad PR number or a failed `gh pr view`, `gh run list` or `gh run view` |
+| `notify <job-dir>` | The runner unit's `ExecStopPost=`: one `run.log` line with the runner's exit and the checkpoint's status, phase and step lines, mailed to `BLAST_OFF_NOTIFY_EMAIL` through `msmtp` when set ([Exit email](#exit-email)); by hand it reads the exit from `runner-end` or says `unknown` | 0, whatever happens |
 | `--help`, `-h` or no command | Prints the header of `bin/blast-off` | 0 |
 
 Environment. A count is a whole number of at most 9 digits with no leading zero; `run`, `start`,
@@ -217,6 +262,9 @@ through the job's tmux server).
 | `BLAST_OFF_CI_WATCH` | `3600` | seconds | How long `ci-wait` watches one run; past it the run is recorded as it stands | `ci-wait` |
 | `BLAST_OFF_CI_HEAD` | `60` | seconds | How long the runner's `gh pr view` of a PR head may take at `done`; past it the CI is unread (exit 10) | `run` |
 | `BLAST_OFF_WAIT_POLL` | `5` | 0.1 to 3600, at most 3 decimals | Seconds between `wait`'s reads | `wait` |
+| `BLAST_OFF_NOTIFY_EMAIL` | none | one address | Where `notify` mails the exit notice through `msmtp`; unset, the notice is a `run.log` line only. Never commit it | `notify` |
+| `BLAST_OFF_EXIT_HOOK` | none | an executable (path, or name on `PATH`) | After the email step `notify` starts it as `<hook> <job-dir> <exit-code>` in its own transient unit `blast-off-<name>-exit-hook`, so the runner unit's stop does not kill it, and never waits on it. The code is a number (128 plus n for signal n); with no known code it is not started. The hook should return soon (start its own long work in the background): while the last exit's hook still runs, the unit name is taken and the next one is not started. One `run.log` line either way | `notify` |
+| `BLAST_OFF_NOTIFY_AGENT` | unset (off) | `1` | After the plain email was sent, `notify` starts `notify <job-dir> --agent <code>` in its own transient unit `blast-off-<name>.notify-agent-<epoch>` (one per exit), never after exit 8 (a usage limit: the window is spent): a headless `claude -p` with `CLAUDE_FLAGS` and no tools reads the exit, the last 80 `run.log` lines and `checkpoint.md` and writes what happened and the next step, which is mailed as a second email. The plain email never waits on it; a failed start or `claude` run is one `run.log` line. It spends tokens | `notify` |
 | `PATH` | | | Must hold `claude`, `tmux`, `python3`, `jq`, `systemd-run`, `systemctl`, `git`, `realpath` (and `gh` for `preflight`); children get this checkout's `bin/` first | `run`, `start`, `preflight` |
 | `XDG_CONFIG_HOME` | `~/.config` | a directory | `install` writes to its `systemd/user` | `install` |
 | `XDG_RUNTIME_DIR` | `/tmp` | a directory | Holds the runner's lock, each child's settings dir and temp files | `run`, `preflight` |
@@ -287,14 +335,17 @@ Stop hook writes <child dir>/done.json; the runner stops the scope, checks, laun
 `install` writes `systemd/blast-off@.service` to `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` with
 `@BLAST_OFF@` replaced by this checkout's `bin/blast-off`, copies `blast-off.slice` beside it and
 runs `systemctl --user daemon-reload`. The template's `[Service]` lines are `Type=exec`,
-`ExecStart=<bin/blast-off> run %f`, `Slice=blast-off.slice`, `KillMode=control-group`,
+`ExecStart=<bin/blast-off> run %f`, `ExecStopPost=-<bin/blast-off> notify %f` (the
+[exit email](#exit-email), after every exit; `-`: its failure never fails the unit), `Slice=blast-off.slice`, `KillMode=control-group`,
 `ManagedOOMPreference=avoid` and `TimeoutStopSec=60`; it has no `Restart=` and no `[Install]`. Its
 instance name is the path-escaped job dir, which `%f` turns back into the absolute path.
 
 `start` and `resume` never start the template. They run `systemd-run --user --collect
 --unit=blast-off-<name> --working-directory=<workdir>`, a `--setenv=NAME` with no value for each
 name [Check, then start](#check-then-start) lists (systemd-run copies the value from its own
-environment), and a `-p` for each `[Service]` line of the template except `ExecStart`, then
+environment), and a `-p` for each `[Service]` line of the template except `ExecStart` (`ExecStopPost`
+is written out with the real paths in double quotes, and left out with a warning when a path holds a
+quote, backslash, `$`, `%` or control character), then
 `<bin/blast-off> run <job-dir>`. Each child runs in `blast-off-<name>-child-<n>.scope`, made by
 `systemd-run --user --scope --slice=blast-off.slice`. Scopes sit outside the runner's cgroup, so the
 runner and `stop` stop them by name: `stop` runs `systemctl --user stop` on the runner unit,

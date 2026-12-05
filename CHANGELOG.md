@@ -14,6 +14,11 @@ it is new). Newest day first. Dates are git author dates as recorded, all at UTC
   Progress line, each path in backticks) and launches the next child. A child that ended its own
   turn with unnamed paths, more than 50 paths, a name holding a control character, or a killed
   child that had set `done` or `blocked` still exit 7 (#55).
+- Every runner exit now sends a notice: the unit's `ExecStopPost=` runs `blast-off notify`, which
+  writes one run.log line with the exit and the checkpoint's status, phase and step, and mails it
+  through `msmtp` to `BLAST_OFF_NOTIFY_EMAIL` when set (README "Exit email": Gmail app password in a
+  chmod 600 `~/.msmtprc`, never in a repo). `BLAST_OFF_EXIT_HOOK` starts another tool on each exit
+  in its own unit; `BLAST_OFF_NOTIFY_AGENT=1` adds a second, agent-written email (off by default) (#56).
 
 ## 2026-11-19
 
