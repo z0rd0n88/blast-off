@@ -45,7 +45,9 @@ Keep the job dir out of git (from inside the worktree, where `.git` is a file):
 
 1. Copy `templates/brief.md` and fill every section. §4's **Target set** is the exact list of tracked
    paths the job may change, plus a "may widen to" list; the owner confirms it as its own question
-   before launch. §9, the child protocol, stays verbatim.
+   before launch (§4 says so). Or, when the owner said not to ask, it stays in §4 with that sentence
+   saying it is a recommendation, not confirmed; §2 marks it as one and the hand-over lists it (the
+   skill's run mode). §9, the child protocol, stays verbatim.
 2. Copy `templates/checkpoint.md`: `status: running`, one Phase plan row per phase (from the left
    margin, first cell its key, Status cell last), the first `Next action`. Keep the HTML comment: it lists the rules the runner enforces.
 3. The workdir's name (letters, digits, `-`, `_`) names the unit `blast-off-<name>.service` and the
@@ -60,7 +62,7 @@ directory's `AGENTS.md`/`CLAUDE.md` and hooks on every turn.
 
 ```bash
 export GH_TOKEN CLAUDE_FLAGS="--model opus --effort high"   # plus any flags the owner allows
-blast-off preflight <worktree>/.big-next-job   # prints flags, model level, cap, child count, timeout, account, usage, estimate, open PRs, behind count
+blast-off preflight <worktree>/.big-next-job   # prints flags, model level, cap, child count, timeout, account, usage, estimate, open PRs, sibling jobs, behind count
 blast-off start <worktree>/.big-next-job       # transient unit blast-off-<name>.service in blast-off.slice
 ```
 
@@ -85,15 +87,17 @@ A hand-started template instance (`systemctl --user start blast-off@<escaped job
 only the user manager's environment, which has no `CLAUDE_FLAGS` and no `claude` on `PATH`, so it
 exits 1. Use `blast-off start`.
 
-**Permission rule.** A Claude session that hands over a job runs nothing: the owner runs the start
-line. For a session that should run it, the owner adds an allow rule for that command text to
-`permissions.allow` in the project's `.claude/settings.json`: `"Bash(blast-off start:*)"`. The rule
+**Permission rule.** The owner runs the start line. A Claude session runs it only when the owner asks
+it to and has added an allow rule for that command text to `permissions.allow` in the project's
+`.claude/settings.json`: `"Bash(blast-off start:*)"`. With no matching rule the session does not try it, in any
+form (a wrapper script too): it hands the line over. "Run unattended" or "don't ask me" from the
+owner is neither an allow rule nor a request to start. The rule
 matches the command as written, so `/abs/path/bin/blast-off start ...` needs its own rule
 (`"Bash(/abs/path/bin/blast-off start:*)"`). It does not match past a leading `CLAUDE_FLAGS=...` (an
 allow rule stops at an assignment of a variable not on Claude Code's known-safe list), so the session
 types the bare line, with `GH_TOKEN` and `CLAUDE_FLAGS` already in its environment: exported before
 `claude` starts, or `CLAUDE_FLAGS` (never `GH_TOKEN`) in that settings file's `env`. In auto mode a matching narrow allow rule resolves before
-the classifier; with no rule the classifier decides, and its denial is final: the owner runs the line
+the classifier. A denial is final: the owner runs the line
 (`! CLAUDE_FLAGS='<flags>' blast-off start <job-dir>` in the prompt with `GH_TOKEN` exported, or the
 block above in a terminal). blast-off never writes settings and never works around
 the classifier.
@@ -208,6 +212,22 @@ hide a PR from it: children run as the owner's user with bypass permissions and 
 itself, so a malicious child is out of scope (owner ruling 3 of phase 3). A checkpoint written by
 following `templates/checkpoint.md` and `templates/brief.md` is never refused for its format and never
 slips the gate.
+
+## Two jobs in one repo
+
+Two jobs can run in one repo at once, each in its own worktree. The unit, tmux server and lock take
+their names from the worktree, so neither job touches the other's, and both share the limits of
+`blast-off.slice`. `blast-off preflight` lists the other jobs running in the repo on its `sibling jobs
+in this repo` line; their briefs are at `<repo>/.worktrees/*/.big-next-job/brief.md`. The repo itself
+is shared, so the briefs split it:
+
+- Each brief names the other job (worktree, branch, what it changes) in §1, so its children know it is there.
+  A running job's brief is left as it is: its children are reading it. When it should learn of the new
+  job, the owner decides how.
+- A file both Target sets hold is split by hunk: each brief says which part is its own.
+- A gate that cannot run twice at once (one port, one database, one build dir) runs under one lock file
+  both jobs use: `flock -o "$(git rev-parse --git-common-dir)/gate.lock" <gate command>`. With `-o` the
+  gate's own processes do not hold the lock, so one left running cannot block the other job's gate.
 
 ## Options guide
 

@@ -97,3 +97,38 @@ for d in "${GUIDE_DIRECTIVES[@]}"; do
   [[ ${verified,,} =~ ^\ *(yes|partly|n/a|not\ verified)(:|\ *$) ]] \
     || fail "deviations row for $d= verified cell is not yes, partly, n/a or not verified: $line"
 done
+# #59, owner decision D6: README and SKILL.md give one start rule; "run unattended" starts nothing
+for s in 'only when the owner asks' 'has added an allow rule' 'With no matching rule' \
+  'is neither an allow rule nor a request to start'; do
+  [[ $R == *"$s"* ]] || fail "README does not say '$s'"
+  [[ $K == *"$s"* ]] || fail "SKILL.md does not say '$s'"
+done
+[[ $R != *'with no rule the classifier decides'* ]] || fail "README still lets a session try start with no allow rule"
+# #58: run mode under "don't ask me" decides as prompt-only mode does, and still starts nothing
+run="$(sed -n '/^- \*\*Run\*\*/,/^$/p' "$skill" | tr '\n' ' ' | tr -s ' ')"
+for s in 'When the owner says not to ask' 'go in brief §2 marked as your recommendations' 'the hand-over (step 7) lists each' \
+  'Steps 3 and 4 are then done' 'the owner still runs `start`'; do
+  [[ $run == *"$s"* ]] || fail "SKILL.md's Run mode bullet does not say '$s'"
+done
+grep -qE '^3\. \*\*Confirm the Target set\*\* .*' "$skill" && [[ $K == *'or, when the owner said not to ask, once it is in brief §2 marked as your recommendation'* ]] ||
+  fail "SKILL.md step 3 has no end for a no-questions instruction"
+[[ $R == *"when the owner said not to ask, it stays in §4 with that sentence saying it is a recommendation, not confirmed"* ]] ||
+  fail "README's Write a job still has the owner confirm the Target set under a no-questions instruction"
+# #60: two jobs in one repo: a README section, preflight's line, the skill's step 1
+two="$(sed -n '/^## Two jobs in one repo$/,/^## /p' "$readme" | tr '\n' ' ' | tr -s ' ')"
+[[ -n $two ]] || fail "README has no '## Two jobs in one repo' section"
+for s in 'sibling jobs in this repo' 'names the other job' 'split by hunk' 'flock -o'; do
+  [[ $two == *"$s"* ]] || fail "README's Two jobs in one repo does not say '$s'"
+done
+[[ $K == *'Other jobs in this repo'*'Two jobs in one repo'* ]] || fail "SKILL.md step 1 does not point at other jobs in the repo"
+# #61: every time in brief.md or checkpoint.md comes from the clock, read in the same turn
+s='Every time you write into `brief.md` or `checkpoint.md` comes from `date -u +%FT%TZ` run in the same turn'
+[[ $K == *"$s"* ]] || fail "SKILL.md step 5 does not say '$s'"
+grep -qx 'updated: <UTC time: run `date -u +%FT%TZ` in the same turn, never guess> by child <n>' "$REPO/templates/checkpoint.md" ||
+  fail "templates/checkpoint.md's updated: line does not name date -u +%FT%TZ"
+# review C-R2: under "don't ask" the Target set still goes in §4, said to be unconfirmed; a running job's
+# brief is never edited; the wrong-repo stop holds under "don't ask" too
+for s in 'not confirmed by the owner' "Never edit a running job's brief" 'This holds when the owner said not to ask'; do
+  [[ $K == *"$s"* ]] || fail "SKILL.md does not say '$s'"
+done
+[[ $two == *"A running job's brief is left as it is"* ]] || fail "README's Two jobs in one repo lets a launcher edit a running job's brief"

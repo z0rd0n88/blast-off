@@ -49,6 +49,13 @@ cat > "$FAKE_GH/prs.json" <<'EOF'
  {"number":13,"title":"docs","headRefName":"feat/c","files":[{"path":"docs/a.md"}]},
  {"number":14,"title":"near miss","headRefName":"feat/d","files":[{"path":"README.md.bak"},{"path":"libx/z"}]}]
 EOF
+# #60: running blast-off units of this repo. Each a sleeping unit named $TEST_ID-*: one in a worktree of the
+# workdir's repo (listed), one in another repo (not), one named as this job's own unit (not), and one
+# named as a job's mail agent, `<unit>.notify-agent-<epoch>` in its workdir (not: no job runs there).
+g -C "$w" worktree add -q "$PWD/sib" -b sib
+for u in "sib:$PWD/sib" "far:$PWD/other" "pf:$w" "pf.notify-agent-1:$w"; do
+  systemd-run --user --collect --quiet --unit="$TEST_ID-${u%%:*}" --working-directory="${u#*:}" sleep 600
+done
 before="$(ls -A "$JOB" | tr '\n' ' ')"
 
 # --- everything printed, nothing written ---
@@ -72,6 +79,9 @@ has '^  #13 feat/c: docs \(docs/a\.md\)$' p1.out
 grep -qE '#12|#14' p1.out && fail "a PR outside the target set listed: $(cat p1.out)"
 command grep -A1 -x 'pr list --state open --limit 100 --json number,title,headRefName,files' "$FAKE_GH/calls" | command grep -qx "cwd=$w" ||
   fail "gh pr list not the F9 query in workdir $w: $(cat "$FAKE_GH/calls")"
+has '^sibling jobs in this repo: 1$' p1.out
+has "^  $TEST_ID-sib\\.service: $PWD/sib\$" p1.out
+grep -qE -- "^  $TEST_ID-(far|pf)\\." p1.out && fail "a unit of another repo, the job's own or a mail agent listed as a sibling: $(cat p1.out)"
 has '^behind: 1 \(git rev-list --count HEAD\.\.origin/main\)$' p1.out
 has '^preflight: ok$' p1.out
 [ "$(ls -A "$JOB" | tr '\n' ' ')" = "$before" ] || fail "preflight wrote into the job dir: $(ls -A "$JOB")"
@@ -94,6 +104,25 @@ has "^preflight: refused: JOB_JEV_MIN_CONF='2' is not a number from 0 to 1" p15.
 [ "$(wc -l < p15.out)" -eq 1 ] || fail "JOB_JEV_MIN_CONF=2 printed more than its refusal: $(cat p15.out)"
 [ "$(wc -l < "$FAKE_JEV/calls")" -eq 2 ] || fail "JOB_JEV_MIN_CONF=2 asked jev (p1 and p14 ask once each): $(cat "$FAKE_JEV/calls")"
 ! grep -q -- "$key" p14.out || fail "preflight printed the key's value on a low-confidence pick"
+
+# no user bus (systemctl failing): the sibling line says so and preflight still passes
+mkdir -p nobus; printf '#!/bin/sh\necho "Failed to connect to bus: No medium found" >&2\nexit 1\n' > nobus/systemctl; chmod +x nobus/systemctl
+rc=0; PATH="$PWD/nobus:$PATH" "$bo" preflight "$JOB" > p-nobus.out 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || fail "no user bus: exit $rc: $(cat p-nobus.out)"
+has '^sibling jobs in this repo: unavailable \(systemctl --user list-units failed: Failed to connect to bus: No medium found\)$' p-nobus.out
+
+# a sibling workdir that hangs (a stuck network mount): git there never returns; preflight gives it 10 s,
+# says so on its line and goes on
+g -C "$w" worktree add -q "$PWD/slow" -b slow
+systemd-run --user --collect --quiet --unit="$TEST_ID-slow" --working-directory="$PWD/slow" sleep 600
+# git hangs when run in ./slow or pointed at it (-C); every other call is the real git
+mkdir -p hang; printf '#!/bin/sh\ncase "$PWD $*" in *"%s"*) sleep 600 ;; esac\nexec %s "$@"\n' "$PWD/slow" "$(command -v git)" > hang/git
+chmod +x hang/git
+t0=$(date +%s); rc=0; PATH="$PWD/hang:$PATH" "$bo" preflight "$JOB" > p-hang.out 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || fail "hung sibling workdir: exit $rc: $(cat p-hang.out)"
+[ $(( $(date +%s) - t0 )) -lt 40 ] || fail "hung sibling workdir held preflight $(( $(date +%s) - t0 )) s"
+has "^  $TEST_ID-slow\\.service: $PWD/slow \\(not checked: no answer in 10 s\\)\$" p-hang.out
+has '^preflight: ok$' p-hang.out
 
 # --- an estimate over what is left of the seven_day window refuses ---
 echo '{"seven_day":{"used_percentage":70,"resets_at":'$((now+259200))'}}' > "$BLAST_OFF_STATE_DIR/usage-limits-s3.json"

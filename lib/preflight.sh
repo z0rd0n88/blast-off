@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # preflight.sh: `blast-off preflight <job-dir> [workdir]`. One `name: value` line per thing a launch
-# would use or meet (F2, F9, F10, K8, D1-7, Q2, P3Q3), then `preflight: ok` (exit 0) or
+# would use or meet (F2, F9, F10, K8, D1-7, Q2, P3Q3, #60), then `preflight: ok` (exit 0) or
 # `preflight: refused: <why>` (exit 1): brief.md missing, CLAUDE_FLAGS empty, a runtime dependency or gh
 # missing, a garbled child-count, or a usage estimate over what is left of the seven_day window; a bad
 # JOB_* count refuses before any other line. It writes nothing to the job dir:
@@ -49,6 +49,7 @@ preflight_run() {
   pf_slice
   echo "scope stop timeout: $(systemctl --user show -p DefaultTimeoutStopUSec --value 2>/dev/null || echo unknown) (user manager default: a child scope that ignores TERM is killed after it; owner question Q2)"
   pf_prs
+  pf_siblings
   pf_behind
   if [ "${#probs[@]}" -eq 0 ]; then echo "preflight: ok"; return 0; fi
   local j; printf -v j '%s; ' "${probs[@]}"; echo "preflight: refused: ${j%; }"; exit 1
@@ -136,6 +137,33 @@ pf_prs() {
   done < <(jq -r '.[] | [.number, .headRefName, (.title | gsub("[\t\n]"; " ")), ([.files[]?.path] | join("\u001e"))] | @tsv' <<< "$prs" 2>/dev/null)
   echo "open PRs on the target set: $n$note"
   [ "$n" -eq 0 ] || printf '%s\n' "${lines[@]}"
+}
+
+# #60: other active blast-off-*.service units whose WorkingDirectory shares this workdir's git common
+# dir: jobs in other worktrees of this repo (`<unit>-exit-hook` has no WorkingDirectory). Each prints `<unit>: <workdir>`. Information only, never a refusal.
+pf_siblings() {
+  local mine units u wd c rc lines=()
+  if ! mine="$(pf_common "$WORKDIR")"; then echo "sibling jobs in this repo: none checked (workdir not in git)"; return 0; fi
+  if ! units="$(systemctl --user list-units --type=service --state=active --plain --no-legend 'blast-off-*.service' 2>&1)"; then
+    echo "sibling jobs in this repo: unavailable (systemctl --user list-units failed: $(head -c 200 <<< "$units" | tr '\n' ' ' | sed 's/ *$//'))"; return 0
+  fi
+  while read -r u _; do
+    # a runner's name only, as job_init makes it: not `<unit>.notify-agent-<epoch>` (lib/notify.sh), nor this job
+    [[ $u =~ ^blast-off-[A-Za-z0-9_-]+\.service$ ]] && [ "$u" != "$UNIT.service" ] || continue
+    wd="$(systemctl --user show "$u" -p WorkingDirectory --value 2>/dev/null)" || continue
+    [ -n "$wd" ] || continue  # cd '' would stay in the cwd
+    rc=0; c="$(pf_common "$wd")" || rc=$?
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then lines+=("  $u: $wd (not checked: no answer in 10 s)")
+    elif [ "$c" = "$mine" ]; then lines+=("  $u: $wd"); fi
+  done <<< "$units"
+  echo "sibling jobs in this repo: ${#lines[@]}"
+  [ "${#lines[@]}" -eq 0 ] || printf '%s\n' "${lines[@]}"
+}
+
+# pf_common <dir>: the physical path of the git common dir <dir> is in (shared by all worktrees of a repo).
+# Another job's workdir may sit on a mount that hangs: 10 s, then exit 124 (137 if TERM was ignored).
+pf_common() {
+  timeout -k 2 10 bash -c 'cd -- "$1" && c="$(git rev-parse --git-common-dir)" && cd -- "$c" && pwd -P' _ "$1" 2>/dev/null
 }
 
 # F9: commits on origin/<JOB_BASE, default main> that HEAD lacks, after fetching that one branch.

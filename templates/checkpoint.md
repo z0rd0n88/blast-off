@@ -3,7 +3,7 @@
 status: running
 phase: 0 of N — <phase name>
 step: <what is happening right now, one line>
-updated: <UTC timestamp> by child <n>
+updated: <UTC time: run `date -u +%FT%TZ` in the same turn, never guess> by child <n>
 worktree: <path> · branch <name> · HEAD <sha> · base <branch or sha>
 other worktrees: <path · branch · HEAD, or none>
 
