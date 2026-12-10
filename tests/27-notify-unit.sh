@@ -59,20 +59,15 @@ grep -q ' notify: .* runner exited 0 at .*status: done.* · mail not sent: BLAST
 [ "$(grep -c ' notify: ' "$JOB/run.log")" = 1 ] || fail "expected one notify line: $(grep ' notify: ' "$JOB/run.log")"
 [ ! -e "$work/fake-mail" ] || fail "mail with no address"
 
-# agent email on (D5): the plain mail, then the agent's from its own unit, both within 60 s of the runner's end
+# agent email (D5) locked off until issue 68 is fixed: with BLAST_OFF_NOTIFY_AGENT=1, start still passes the name, the
+# runner's exit gets the plain mail only, and the log says the setting was ignored
 new_job agent "done"
 work="$(dirname "$JOB")"; unit="$TEST_ID-agent.service"
 BLAST_OFF_NOTIFY_AGENT=1 BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid "$bo" start "$JOB" > start3.out 2>&1 || fail "start (agent): $(cat start3.out)"
 grep -q -- '--setenv=BLAST_OFF_NOTIFY_AGENT ' start3.out || fail "start does not pass BLAST_OFF_NOTIFY_AGENT: $(cat start3.out)"
 wait_until 60 not_active "$unit" || fail "agent runner unit still $(unit_state "$unit")"
-# The agent logs "mailed" only after msmtp exits, so both mails are whole once it is there (the fake writes
-# the ==== line before the body).
-wait_until 60 grep -q ' agent email: mailed$' "$JOB/run.log" ||
-  fail "no agent mailed line: $(cat "$work/fake-mail" 2>&1); $(tail -4 "$JOB/run.log"); $(journalctl --user -u "$TEST_ID-agent.notify-agent-*" -n 10 --no-pager 2>&1)"
-[ "$(grep -c "^==== to: " "$work/fake-mail" 2>/dev/null)" = 2 ] || fail "expected two mails: $(cat "$work/fake-mail" 2>&1)"
+wait_until 60 grep -q ' agent email: not started: off until issue 68 is fixed (BLAST_OFF_NOTIFY_AGENT=1 ignored)$' "$JOB/run.log" ||
+  fail "no locked-off line: $(tail -4 "$JOB/run.log")"
+[ "$(grep -c "^==== to: " "$work/fake-mail" 2>/dev/null)" = 1 ] || fail "expected the plain mail only: $(cat "$work/fake-mail" 2>&1)"
 grep -qx "Subject: blast-off $(basename "$work") exited 0" "$work/fake-mail" || fail "plain subject: $(cat "$work/fake-mail")"
-grep -qx "Subject: blast-off $(basename "$work") exited 0: what happened" "$work/fake-mail" && grep -qx 'fake agent summary' "$work/fake-mail" ||
-  fail "agent mail: $(cat "$work/fake-mail")"
-grep -qE " agent email: started $TEST_ID-agent\.notify-agent-[0-9]+$" "$JOB/run.log" ||
-  fail "agent lines: $(grep 'agent email' "$JOB/run.log")"
 echo ok

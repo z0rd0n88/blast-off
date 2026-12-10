@@ -3,6 +3,13 @@
 To keep it updated: each merged PR adds its line under the day it lands (create the day heading if
 it is new). Newest day first. Dates are git author dates as recorded, all at UTC-8 (-0800) so far.
 
+## 2026-12-10
+
+- The agent-written second email is locked off until #68 is fixed: its `claude -p` loaded the job's
+  project settings, hooks and `CLAUDE.md`, and text in run.log or checkpoint.md could steer what it
+  mailed. `BLAST_OFF_NOTIFY_AGENT=1` now starts nothing and run.log says it was ignored; the README
+  no longer tells you to set it.
+
 ## 2026-12-02
 
 - Each child gets its kill time as `JOB_CHILD_DEADLINE` (UTC, launch plus `JOB_CHILD_TIMEOUT`) and
