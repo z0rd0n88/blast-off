@@ -99,49 +99,24 @@ n0="$(grep -c ' exit hook: ' "$JOB/run.log")"
 EXIT_CODE=exited EXIT_STATUS=0 "$bo" notify "$JOB" > out14 2>&1 || fail "notify (no hook): $(cat out14)"
 [ "$(grep -c ' exit hook: ' "$JOB/run.log")" = "$n0" ] || fail "hook line with no hook set"
 
-# agent email (owner D5): off by default; BLAST_OFF_NOTIFY_AGENT=1 starts `notify <job-dir> --agent <code>` in its own
-# unit after a sent plain mail, never waited on; --agent mails what claude -p (no tools) wrote, or logs why not
-rm -f systemd-run.args fake-mail
+# agent email (owner D5): off until issue 68 is fixed. BLAST_OFF_NOTIFY_AGENT=1 starts nothing and says so in one
+# line; `notify <job-dir> --agent <code>` by hand mails nothing and says so too. claude -p never runs
+rm -f systemd-run.args fake-mail fake-agent-args
 export BLAST_OFF_NOTIFY_EMAIL=owner@example.invalid CLAUDE_FLAGS="--model fake --effort low"
-PATH="$PWD/fakerun:$PATH" EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out15 2>&1 || fail "notify (agent off): $(cat out15)"
-[ ! -e systemd-run.args ] || fail "agent started while off: $(cat systemd-run.args)"
-! grep -q ' agent email: ' "$JOB/run.log" || fail "agent line while off"
+PATH="$PWD/fakerun:$PATH" EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out15 2>&1 || fail "notify (agent unset): $(cat out15)"
+[ ! -e systemd-run.args ] || fail "agent started while unset: $(cat systemd-run.args)"
+! grep -q ' agent email: ' "$JOB/run.log" || fail "agent line while unset"
 rm -f fake-mail
-PATH="$PWD/fakerun:$PATH" BLAST_OFF_NOTIFY_AGENT=1 EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out16 2>&1 || fail "notify (agent on): $(cat out16)"
-[ "$(grep -c '^==== to: ' fake-mail)" = 1 ] || fail "plain mail missing with the agent on: $(cat fake-mail)"
-# its unit is named per exit (B-R2-C-2: a name still held by the last exit's agent would refuse the next), with `.`
-grep -qxE -- "--user --collect --quiet --unit=blast-off-$name\.notify-agent-[0-9]+ --slice=blast-off.slice --working-directory=$work --setenv=PATH --setenv=CLAUDE_FLAGS --setenv=BLAST_OFF_NOTIFY_EMAIL $REPO/bin/blast-off notify $JOB --agent 7" systemd-run.args ||
-  fail "agent launch: $(cat systemd-run.args)"
-grep -qE " agent email: started blast-off-$name\.notify-agent-[0-9]+$" "$JOB/run.log" || fail "agent started line: $(tail -2 "$JOB/run.log")"
-# a usage-limit exit (8) starts no agent: its window is spent and the resume needs what is left (B-R2-C-4)
-rm -f systemd-run.args
-PATH="$PWD/fakerun:$PATH" BLAST_OFF_NOTIFY_AGENT=1 EXIT_CODE=exited EXIT_STATUS=8 "$bo" notify "$JOB" > out16b 2>&1 || fail "notify (agent, exit 8): $(cat out16b)"
-[ ! -e systemd-run.args ] || fail "agent started on a usage-limit exit: $(cat systemd-run.args)"
-grep -q ' agent email: not started: exit 8 is a usage limit$' "$JOB/run.log" || fail "exit-8 line: $(tail -2 "$JOB/run.log")"
-# no plain mail sent: the agent is not started
-rm -f systemd-run.args
-PATH="$PWD/fakerun:$PATH" BLAST_OFF_NOTIFY_EMAIL='' BLAST_OFF_NOTIFY_AGENT=1 EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out17 2>&1 || fail "notify (agent, no mail): $(cat out17)"
-[ ! -e systemd-run.args ] || fail "agent started with no plain mail: $(cat systemd-run.args)"
-grep -q ' agent email: not started: mail not sent: BLAST_OFF_NOTIFY_EMAIL unset$' "$JOB/run.log" || fail "agent no-mail line: $(tail -2 "$JOB/run.log")"
-# the agent step itself (what its unit runs): one mail with claude's text; claude -p gets no tools
+PATH="$PWD/fakerun:$PATH" BLAST_OFF_NOTIFY_AGENT=1 EXIT_CODE=exited EXIT_STATUS=7 "$bo" notify "$JOB" > out16 2>&1 || fail "notify (agent set): $(cat out16)"
+[ "$(grep -c '^==== to: ' fake-mail)" = 1 ] || fail "expected the plain mail only: $(cat fake-mail)"
+[ ! -e systemd-run.args ] || fail "agent started while locked off: $(cat systemd-run.args)"
+grep -q ' agent email: not started: off until issue 68 is fixed (BLAST_OFF_NOTIFY_AGENT=1 ignored)$' "$JOB/run.log" ||
+  fail "agent locked-off line: $(tail -2 "$JOB/run.log")"
 rm -f fake-mail
 "$bo" notify "$JOB" --agent 7 > out18 2>&1 || fail "notify --agent: $(cat out18)"
-grep -qx "Subject: blast-off $name exited 7: what happened" fake-mail || fail "agent subject: $(cat fake-mail)"
-grep -qx 'fake agent summary' fake-mail || fail "agent body: $(cat fake-mail)"
-# a long agent paragraph is wrapped under the 998-character line limit (B-R1-A-1)
-rm -f fake-mail; printf '%0.sword ' $(seq 400) > fake-agent-long
-"$bo" notify "$JOB" --agent 7 > out18b 2>&1 || fail "notify --agent (long): $(cat out18b)"
-[ "$(awk 'length > 998' fake-mail | wc -l)" = 0 ] && [ "$(grep -c '^word word' fake-mail)" -ge 2 ] || fail "long agent text not wrapped: $(awk '{print length}' fake-mail | tr '\n' ' ')"
-rm fake-agent-long
-grep -q -- '-p --model fake --effort low --tools $' fake-agent-args || fail "claude -p flags: $(cat fake-agent-args)"
-grep -q "^$name runner exited 7" fake-agent-in && grep -q '^--- checkpoint.md' fake-agent-in && grep -q '^--- run.log' fake-agent-in || fail "agent input: $(cat fake-agent-in)"
-grep -q ' agent email: mailed$' "$JOB/run.log" || fail "agent mailed line: $(tail -2 "$JOB/run.log")"
-# claude fails (usage limit, auth, network): one line, no mail, exit 0
-rm -f fake-mail; touch fake-agent-fail
-"$bo" notify "$JOB" --agent 7 > out19 2>&1 || fail "notify --agent (claude fails): $(cat out19)"
-[ ! -e fake-mail ] || fail "agent mail after claude failed"
-grep -q ' agent email: not sent: claude exited 1: Error: usage limit reached$' "$JOB/run.log" || fail "agent failure line: $(tail -2 "$JOB/run.log")"
-rm fake-agent-fail
+[ ! -e fake-mail ] || fail "notify --agent mailed while locked off: $(cat fake-mail)"
+grep -q ' agent email: not sent: off until issue 68 is fixed$' "$JOB/run.log" || fail "--agent locked-off line: $(tail -2 "$JOB/run.log")"
+[ ! -e fake-agent-args ] || fail "claude -p ran while the agent email is locked off: $(cat fake-agent-args)"
 
 # start writes the unit's ExecStopPost= with the real paths, quoted, `-` so a failing notify never marks the unit
 # failed; a path with `&` and a space stays whole (bash 5.2 patsub_replacement, D-1); one with `$` gets a warning
