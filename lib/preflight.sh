@@ -62,8 +62,10 @@ pf_flag() {
 }
 
 # Whose usage the job spends: `claude auth status --json` (claude 2.1.316: email, orgName, subscriptionType).
+# </dev/null and -k: timeout runs claude outside the terminal's foreground group, so claude reading the tty
+# gets stopped (SIGTTIN) and ignores the 30 s SIGTERM; -k 5 kills its whole group, so the line takes 35 s at most.
 pf_account() {
-  local a; a="$(timeout 30 claude auth status --json 2>/dev/null)" || a=
+  local a; a="$(timeout -k 5 30 claude auth status --json < /dev/null 2>/dev/null)" || a=
   a="$(jq -r 'select(.loggedIn == true) | "\(.email // "?") (\(.subscriptionType // "?"), \(.orgName // "?"))"' <<< "$a" 2>/dev/null)" || a=
   echo "account: ${a:-unavailable (claude auth status gave no signed-in account)}"
 }

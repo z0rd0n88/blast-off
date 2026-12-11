@@ -3,6 +3,13 @@
 To keep it updated: each merged PR adds its line under the day it lands (create the day heading if
 it is new). Newest day first. Dates are git author dates as recorded, all at UTC-8 (-0800) so far.
 
+## 2026-12-10
+
+- Preflight no longer hangs at the account line when run from a terminal: `claude auth status` gets
+  stdin from `/dev/null` and `timeout -k 5`, so the line takes 35 s at most. Before, `timeout` ran it
+  outside the terminal's foreground group, where reading the terminal stopped it and the 30 s limit
+  never ended it (PR #72).
+
 ## 2026-12-02
 
 - Each child gets its kill time as `JOB_CHILD_DEADLINE` (UTC, launch plus `JOB_CHILD_TIMEOUT`) and

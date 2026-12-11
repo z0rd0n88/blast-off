@@ -59,7 +59,8 @@ done
 before="$(ls -A "$JOB" | tr '\n' ' ')"
 
 # --- everything printed, nothing written ---
-rc=0; BLAST_OFF_ESTIMATE_FROM="$prior" "$bo" preflight "$JOB" > p1.out 2>&1 || rc=$?
+# stdin stays open past the account probe's timeout: the probe must not read it (the fake claude does).
+rc=0; BLAST_OFF_ESTIMATE_FROM="$prior" "$bo" preflight "$JOB" > p1.out 2>&1 < <(sleep 40) || rc=$?
 [ "$rc" -eq 0 ] || fail "preflight exit $rc: $(cat p1.out)"
 has '^flags: --model opus --effort xhigh --foo bar$' p1.out
 has '^model: opus · effort: xhigh$' p1.out
