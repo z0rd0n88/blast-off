@@ -23,7 +23,8 @@
 #        close-sha-later (close-sha, then commit later.txt: the row names a commit older than HEAD)
 # With $JOB_DIR/fake-usage-<n> (child n only) or fake-usage present, its content is this session's
 # status-line usage record: $BLAST_OFF_STATE_DIR/usage-limits-fake-<n>.json, as ~/.claude/hooks/usage-limit-tee.sh writes it.
-# `claude auth status --json` (blast-off preflight's account line) answers a fixed account and exits.
+# `claude auth status --json` (blast-off preflight's account line) reads stdin to its end, then answers a fixed
+# account and exits: a probe left on an open stdin waits out preflight's timeout (60-preflight holds one open).
 set -euo pipefail
 # `claude -p ...` (notify's agent email): input to ./fake-agent-in, args to ./fake-agent-args, prints a fixed summary;
 # with ./fake-agent-fail present it fails like a usage limit; with ./fake-agent-long it prints that file instead.
@@ -34,6 +35,7 @@ if [ "${1:-}" = -p ]; then
   echo "fake agent summary"; exit 0
 fi
 if [ "${1:-} ${2:-}" = "auth status" ]; then
+  cat > /dev/null
   echo '{"loggedIn":true,"authMethod":"claude.ai","email":"fake@example.com","orgName":"Fake Org","subscriptionType":"max"}'; exit 0
 fi
 settings='' flags=() pre=1

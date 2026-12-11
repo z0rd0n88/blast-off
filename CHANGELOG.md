@@ -5,9 +5,10 @@ it is new). Newest day first. Dates are git author dates as recorded, all at UTC
 
 ## 2026-12-10
 
-- Preflight no longer hangs at the account line when run from a terminal: `claude auth status` runs
-  with `timeout --foreground -k 5` and stdin from `/dev/null`. Plain `timeout` put it in a background
-  process group, where touching the terminal stopped it and the 30 s limit never ended it.
+- Preflight no longer hangs at the account line when run from a terminal: `claude auth status` gets
+  stdin from `/dev/null` and `timeout -k 5`, so the line takes 35 s at most. Before, `timeout` ran it
+  outside the terminal's foreground group, where reading the terminal stopped it and the 30 s limit
+  never ended it (PR #72).
 
 ## 2026-12-02
 
