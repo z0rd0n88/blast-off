@@ -6,7 +6,7 @@ it is new). Newest day first. Dates are git author dates as recorded, all at UTC
 ## 2026-12-23
 
 - A safeguard flag no longer leaves a child waiting at the "switch model" menu until its timeout:
-  `settings.child.json` sets `switchModelsOnFlag`, so the child goes on with a fallback model, and each
+  `settings.child.json` sets `switchModelsOnFlag`, so the child goes on with a fallback model when there is one, and each
   switch is a line in the job dir's `model-switches.jsonl`, which the brief template has the final
   report and the PR body list. The template asks for plain, full sentences in place of terse
   fragments (PR #76).

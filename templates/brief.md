@@ -106,7 +106,8 @@ dated claims and inference marked as such.
 - Commit only reviewed paths in the target set, explicit paths, never `git add -A`; message
   `<type>(<area>): <what>` with the why in the body. Never commit the job dir.
 - Draft PR per phase: `gh pr create --draft --base <previous phase's branch>`; body Summary, Decisions
-  used, Test plan (checkboxes, each run), Review (rounds, open IDs), `Stacked on PR #<n>`.
+  used, Test plan (checkboxes, each run), Review (rounds, open IDs), `Stacked on PR #<n>`, and each
+  model switch so far (from, to) if the job dir has a `model-switches.jsonl`.
 - Never merge, never mark ready. The final report says merge bottom-up, first PR first.
 
 ## 9. Child protocol
@@ -183,8 +184,8 @@ Every session in this job follows this, in order:
    `status: blocked` only when nothing independent is left.
 10. **Finish.** When the last phase is done, write the final report into `Completed phases` (usage
     per phase, children per phase and hand-back reasons, clean versus cap closes, PRs with CI read)
-    and set `status: done`. If the job dir has a `model-switches.jsonl`, a safeguard moved a session to
-    another model: list each switch (from, to) in the report and in the PR body. Never leave
+    and set `status: done`. If the job dir has a `model-switches.jsonl`, a session changed model,
+    usually because a safeguard flagged a message: list each line's from, to and source in the report. Never leave
     `status: running` with nothing left to do.
 11. **Build in thin vertical slices.** Invoke `addyosmani-incremental-implementation` when installed;
     either way each slice is one path from entry point to system boundary, tested and committed

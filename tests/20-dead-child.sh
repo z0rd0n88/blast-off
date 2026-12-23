@@ -62,7 +62,7 @@ new_job flagged flagged flagged 'done'
 rc=0; JOB_CHILD_TIMEOUT=8 "$bo" run "$JOB" > flagged.out 2>&1 || rc=$?
 [ "$rc" -eq 0 ] || fail "flagged run exit $rc: $(cat flagged.out; cat "$JOB/run.log")"
 ! grep -q 'timed out' "$JOB/run.log" || fail "a flagged child waited out its timeout: $(cat "$JOB/run.log")"
-[ "$(jq -c .child "$JOB/model-switches.jsonl" | tr '\n' ' ')" = '1 2 ' ] || fail "model-switches.jsonl: $(cat "$JOB/model-switches.jsonl" 2>&1)"
+[ "$(jq -r .session_id "$JOB/model-switches.jsonl" | tr '\n' ' ')" = 'fake-1 fake-2 ' ] || fail "model-switches.jsonl: $(cat "$JOB/model-switches.jsonl" 2>&1)"
 
 # child_wait alone, tmux stubbed: one failed `display` read (empty output) is not a death, but reads
 # that keep failing (window or server gone) are; a Stop hook that lands between the loop's done.json

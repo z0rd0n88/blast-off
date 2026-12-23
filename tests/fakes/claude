@@ -88,7 +88,7 @@ fi
 case "$mode" in
   step|ratelimit|apierr|authfail) printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
   flagged) [ "$(jq -r .switchModelsOnFlag "$settings")" = true ] || exec sleep 600
-    printf '{"from_model":"fake-a","to_model":"fake-b","child":%s}\n' "$JOB_CHILD" |
+    printf '{"session_id":"fake-%s","from_model":"fake-a","to_model":"fake-b","source":"auto"}\n' "$JOB_CHILD" |
       bash -c "$(jq -r '.hooks.PostModelSwitch[0].hooks[0].command' "$settings")"
     printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
   step-pad) for i in $(seq 0 20); do printf -- '- fake child %s step %s\n' "$JOB_CHILD" "$i"; done >> "$cp" ;;
