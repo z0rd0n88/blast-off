@@ -441,7 +441,10 @@ a failure or a low confidence keeps `CLAUDE_FLAGS`. Each pick is a `run.log` lin
 
 Launch. Each child gets a dir `$XDG_RUNTIME_DIR/blast-off-<name>-child.XXXXXX` holding
 `settings.json` from `templates/settings.child.json`: a `Stop` hook that writes its JSON payload to
-`done.json` and a `StopFailure` hook that writes `failed.json`. A new window, with `JOB_DIR`,
+`done.json` and a `StopFailure` hook that writes `failed.json`. It also sets `switchModelsOnFlag`: when
+a safeguard flags a child's message, that child goes on with a fallback model instead of waiting at a
+menu until the timeout, and a `PostModelSwitch` hook adds the switch to `model-switches.jsonl`. The
+next child starts on its usual model again. A new window, with `JOB_DIR`,
 `JOB_CHILD`, `JOB_CHILD_DEADLINE` (the kill time in UTC, launch plus `JOB_CHILD_TIMEOUT`) and
 `JOB_CHILD_MARGIN` set, runs `systemd-run --user --scope ... claude <flags> --settings <dir>/settings.json
 '<prompt>'` and then writes claude's exit status to `<dir>/exit`. The prompt is fixed: continue the
@@ -472,6 +475,7 @@ every child.
 | `child-count` | the runner, before each launch, by rename | `<launched> <base>`: the last child's number and the soft cap's base; deleting it resets the count |
 | `runner-end` | the runner, by rename, when it accepts `done` or `blocked`; deleted by each run once it holds the lock | `<word> <UTC time>`, which `wait` reads |
 | `decisions.tsv` | the runner, at each pick | tab-separated rows under the header `ts phase decision why evidence result` |
+| `model-switches.jsonl` | a child's `PostModelSwitch` hook | one JSON line per model switch (`from_model`, `to_model`); absent when there was none |
 | `gate-logs/phase-<n>.log` | the child | its gate output, last line `GATE: PASS` or `GATE: FAIL` |
 | `gate-logs/phase-<n>.json` | `receipt` | phase, verdict, verdict line, tally, gate log, `HEAD` sha, UTC time |
 | `gate-logs/ci-pr-<pr>.json` | `ci-wait` | PR, head sha, UTC time, each run's id, name and conclusion, verdict `success`, `failure` or `absent` |

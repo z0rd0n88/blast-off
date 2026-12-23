@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 20-dead-child: a child that exits without its Stop hook is seen within 10 s, not at the timeout;
 # its last screen goes to run.log and the next child resumes. A child that exits right after its
-# Stop hook counts as finished, and a non-JSON Stop payload is logged, not a runner abort.
+# Stop hook counts as finished, and a non-JSON Stop payload is logged, not a runner abort. A child whose
+# message a safeguard flags goes on with another model, and the switch is recorded in the job dir.
 source "$REPO/tests/lib.sh"
 use_fakes
 export CLAUDE_FLAGS="--model fake --effort low" GH_TOKEN=dummy-not-a-token JOB_CHILD_TIMEOUT=60
@@ -54,6 +55,14 @@ rc=0; "$bo" run "$JOB" > bad.out 2>&1 || rc=$?
 [ "$rc" -eq 0 ] || fail "bad-payload run exit $rc: $(cat bad.out; cat "$JOB/run.log")"
 grep -q '^child 1 Stop payload is not a JSON object: not json$' "$JOB/run.log" || fail "bad payload not logged: $(cat "$JOB/run.log")"
 grep -q 'without a state' "$JOB/run.log" && fail "bad payload aborted the runner"
+
+# a flagged message switches the model; without switchModelsOnFlag the child would sit at a menu until
+# the timeout. One line per switch, for the final report.
+new_job flagged flagged flagged 'done'
+rc=0; JOB_CHILD_TIMEOUT=8 "$bo" run "$JOB" > flagged.out 2>&1 || rc=$?
+[ "$rc" -eq 0 ] || fail "flagged run exit $rc: $(cat flagged.out; cat "$JOB/run.log")"
+! grep -q 'timed out' "$JOB/run.log" || fail "a flagged child waited out its timeout: $(cat "$JOB/run.log")"
+[ "$(jq -c .child "$JOB/model-switches.jsonl" | tr '\n' ' ')" = '1 2 ' ] || fail "model-switches.jsonl: $(cat "$JOB/model-switches.jsonl" 2>&1)"
 
 # child_wait alone, tmux stubbed: one failed `display` read (empty output) is not a death, but reads
 # that keep failing (window or server gone) are; a Stop hook that lands between the loop's done.json
