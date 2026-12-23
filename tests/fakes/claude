@@ -17,6 +17,8 @@
 #        deadline (round loop: before each round, hand back once fewer than JOB_CHILD_MARGIN seconds are left before
 #          JOB_CHILD_DEADLINE; else commit round-<i>.txt and add a Progress line, sleep 1; then the Stop hook)
 #        ratelimit / apierr / authfail (step; then the StopFailure hook with error rate_limit / overloaded / authentication_failed, no Stop hook)
+#        flagged (a safeguard flags the message: with switchModelsOnFlag true in the settings file, run its PostModelSwitch
+#          hook, then step; without it, wait like claude's "switch model" menu)
 #        die75 (exit 75, the child code reserved for a usage limit, with no Stop hook)
 #        close (mark the first pending Phase plan row `done · no PR`; with none pending, status done)
 #        close-sha (close, writing the workdir's short HEAD into the row: `done (<sha>) · no PR`)
@@ -85,6 +87,10 @@ if [ -e "$u" ]; then
 fi
 case "$mode" in
   step|ratelimit|apierr|authfail) printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
+  flagged) [ "$(jq -r .switchModelsOnFlag "$settings")" = true ] || exec sleep 600
+    printf '{"session_id":"fake-%s","from_model":"fake-a","to_model":"fake-b","source":"auto"}\n' "$JOB_CHILD" |
+      bash -c "$(jq -r '.hooks.PostModelSwitch[0].hooks[0].command' "$settings")"
+    printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
   step-pad) for i in $(seq 0 20); do printf -- '- fake child %s step %s\n' "$JOB_CHILD" "$i"; done >> "$cp" ;;
   dirty) echo x > "$(dirname "$JOB_DIR")/stray.txt"; printf -- '- fake child %s step\n' "$JOB_CHILD" >> "$cp" ;;
   dirty-named) echo x > "$(dirname "$JOB_DIR")/named.txt"; printf -- '- fake child %s left named.txt uncommitted\n' "$JOB_CHILD" >> "$cp" ;;

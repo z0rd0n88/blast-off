@@ -106,7 +106,8 @@ dated claims and inference marked as such.
 - Commit only reviewed paths in the target set, explicit paths, never `git add -A`; message
   `<type>(<area>): <what>` with the why in the body. Never commit the job dir.
 - Draft PR per phase: `gh pr create --draft --base <previous phase's branch>`; body Summary, Decisions
-  used, Test plan (checkboxes, each run), Review (rounds, open IDs), `Stacked on PR #<n>`.
+  used, Test plan (checkboxes, each run), Review (rounds, open IDs), `Stacked on PR #<n>`, and each
+  model switch so far (from, to) if the job dir has a `model-switches.jsonl`.
 - Never merge, never mark ready. The final report says merge bottom-up, first PR first.
 
 ## 9. Child protocol
@@ -183,7 +184,9 @@ Every session in this job follows this, in order:
    `status: blocked` only when nothing independent is left.
 10. **Finish.** When the last phase is done, write the final report into `Completed phases` (usage
     per phase, children per phase and hand-back reasons, clean versus cap closes, PRs with CI read)
-    and set `status: done`. Never leave `status: running` with nothing left to do.
+    and set `status: done`. If the job dir has a `model-switches.jsonl`, a session changed model,
+    usually because a safeguard flagged a message: list each line's from, to and source in the report. Never leave
+    `status: running` with nothing left to do.
 11. **Build in thin vertical slices.** Invoke `addyosmani-incremental-implementation` when installed;
     either way each slice is one path from entry point to system boundary, tested and committed
     before the next, never more than about 100 lines before a test runs. Riskiest slice first.
@@ -196,7 +199,8 @@ Every session in this job follows this, in order:
     | High stakes or unfamiliar code | `addyosmani-doubt-driven-development` | a fresh-context read-only subagent cross-examines the slice; record what it challenged |
     | Writing tests (every slice) | `addyosmani-test-driven-development` | red, then green, then refactor |
     | Tests that run in a browser | `addyosmani-browser-testing-with-devtools` | drive a real browser; keep console and network errors as evidence |
-13. **Write terse.** Checkpoint text, announcements and reports: fragments fine, no filler; technical
-    terms exact, errors quoted exact.
+13. **Write in plain, full sentences.** The next session and the owner read checkpoints and reports
+    without your context. Name the file, the state and the next step. Keep technical terms and
+    quoted errors exact.
 14. **Never** ask the owner a question in chat, stage or commit the job directory, loosen a
     D-decision, merge, or report a check you did not run.

@@ -63,7 +63,8 @@ for s in \
   'Never end a turn with a background task' 'even when a harness notice' 'EXIT, TERM and INT' \
   'merge the base in before the gate' 'Per-commit LLM hooks and plugins' 'usage-checkpoint' \
   'gate-logs/phase-<n>.log' '"$BLAST_OFF" receipt <job-dir> <n>' '"$BLAST_OFF" ci-wait <job-dir> <pr>' \
-  'replace, not append' 'PR #<n>' 'Unrun is not passed'; do
+  'replace, not append' 'PR #<n>' 'Unrun is not passed' \
+  'model-switches.jsonl' 'Write in plain, full sentences'; do
   has "$b" "$s"
 done
 has "$b" '| D2 | Codex lanes | off'
